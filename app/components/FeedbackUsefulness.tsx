@@ -109,16 +109,21 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
     setTipQuoteBusy(true); setTipError(""); setTipQuote(null);
     try {
       if (privateSandboxMode) {
-        const { data: authData, error: authError } = await createClient().auth.getSession();
-        const token = authData.session?.access_token;
-        if (authError || !token) throw new Error("Your live Playtested session could not be verified. Please sign in again.");
-        const response = await fetch("https://playtested-preview.onrender.com/api/tester-tips/sandbox/checkout", {
-          method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-          body: JSON.stringify({ tipAmountPence: pence, quoteOnly: true }),
+        // This is a display-only preview. Keep it independent of the preview
+        // service so the admin can inspect the breakdown without a second login.
+        // Payment remains blocked until a verified processing allowance exists.
+        const platformFeePence =
+          pence <= 1000 ? 150 :
+          pence <= 1500 ? 150 + Math.round((pence - 1000) * 0.20) :
+          pence <= 2500 ? 250 + Math.round((pence - 1500) * 0.05) :
+          300 + Math.round((pence - 2500) * 0.10);
+        setTipQuote({
+          tipAmountPence: pence,
+          platformFeePence,
+          processingFeeAllowancePence: null,
+          totalAmountPence: null,
+          feeVerificationPending: true,
         });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.breakdown) throw new Error(data.error || "Unable to calculate the sandbox estimate.");
-        setTipQuote({ ...data.breakdown, feeVerificationPending: data.feeVerificationPending === true });
       } else {
         const response = await fetch("/api/tester-tips/quote?tipAmountPence=" + pence + "&testId=" + encodeURIComponent(testId), { cache: "no-store" });
         const data = await response.json().catch(() => ({}));
