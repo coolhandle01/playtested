@@ -46,7 +46,7 @@ export function websiteStructuredData() {
 
 export function publicMetadata(title:string,description:string,path:string):Metadata {
   return {
-    title,description,alternates:{canonical:new URL(path,SITE_ORIGIN).href},
+    title,description,icons:{icon:[{url:"/icon.svg",type:"image/svg+xml"}],shortcut:["/icon.svg"],apple:[{url:"/icon.svg",type:"image/svg+xml"}]},alternates:{canonical:new URL(path,SITE_ORIGIN).href},
     openGraph:{type:"website",siteName:"Playtested",title,description,url:new URL(path,SITE_ORIGIN).href,images:[image]},
     twitter:{card:"summary_large_image",title,description,images:[image.url]},
   };
