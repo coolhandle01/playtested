@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 // Local previews set NEXT_PUBLIC_SITE_ORIGIN so production-mode `next start`
 // mutations keep their same-origin checks. Production leaves it unset.
 export const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_ORIGIN || "https://playtested.co.uk";
-export const SITE_TITLE = "Playtested | Discover Indie Games & Playtest New Releases";
-export const SITE_DESCRIPTION = "Discover promising indie games, read structured player feedback and join community playtests that help developers improve new releases.";
+export const SITE_TITLE = "Playtested – Indie Game Playtesting & Feedback";
+export const SITE_DESCRIPTION = "Discover indie games, become a tester, or get structured playtest feedback for your own game. Free to join. Browse our indie game catalogue.";
 const image = {url:"/images/roles/player-role.jpg",width:2171,height:724,alt:"Playtested - indie game discovery and community playtesting"};
 
 export function websiteStructuredData() {
@@ -46,7 +46,7 @@ export function websiteStructuredData() {
 
 export function publicMetadata(title:string,description:string,path:string):Metadata {
   return {
-    title,description,icons:{icon:[{url:"/icon.svg",type:"image/svg+xml"}],shortcut:["/icon.svg"],apple:[{url:"/icon.svg",type:"image/svg+xml"}]},alternates:{canonical:new URL(path,SITE_ORIGIN).href},
+    title,description,alternates:{canonical:new URL(path,SITE_ORIGIN).href},
     openGraph:{type:"website",siteName:"Playtested",title,description,url:new URL(path,SITE_ORIGIN).href,images:[image]},
     twitter:{card:"summary_large_image",title,description,images:[image.url]},
   };
