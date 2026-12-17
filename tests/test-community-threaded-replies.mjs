@@ -45,6 +45,17 @@ const user = (n) => `70000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 try {
   await db.exec(`
+    do $roles$
+    begin
+      if not exists (select 1 from pg_roles where rolname = 'anon') then
+        create role anon;
+      end if;
+      if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+        create role authenticated;
+      end if;
+    end
+    $roles$;
+
     create table public.community_posts (
       id bigint primary key,
       user_id uuid,
