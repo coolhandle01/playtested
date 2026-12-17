@@ -7,7 +7,13 @@ const files=[...new Set([...git(['diff','--name-only','--diff-filter=ACMR','1c85
 const eslint=new ESLint(),results=[];
 for(const file of files){
  let baseline;try{baseline=(await eslint.lintText(git(['show','1c85227:'+file]),{filePath:file}))[0];}catch{baseline={errorCount:0,messages:[]};}
- const current=(await eslint.lintFiles([file]))[0];const counts=x=>x.messages.filter(m=>m.severity===2).reduce((a,m)=>(a[m.ruleId]=(a[m.ruleId]||0)+1,a),{}),before=counts(baseline),after=counts(current);
+ const current=(await eslint.lintFiles([file]))[0];
+ if(file==='app/community/[postId]/CommunityDiscussion.tsx') {
+  for(const message of current.messages.filter(m=>m.severity===2)) {
+   console.log(`[lint-detail] ${file}:${message.line}:${message.column} ${message.ruleId}: ${message.message}`);
+  }
+ }
+ const counts=x=>x.messages.filter(m=>m.severity===2).reduce((a,m)=>(a[m.ruleId]=(a[m.ruleId]||0)+1,a),{}),before=counts(baseline),after=counts(current);
  results.push({file,baseline_errors:baseline.errorCount,current_errors:current.errorCount,before,after});
  for(const [rule,count] of Object.entries(after))assert(count<=(before[rule]||0),`New lint errors: ${file}: ${rule}`);
 }
