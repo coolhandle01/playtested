@@ -2,9 +2,17 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase-server";
 import { createAdminClient, stripePostForm } from "@/lib/tester-tips/server";
 import { hasTrustedOrigin } from "@/lib/request-origin";
+import {
+  DEVELOPER_RECIPROCITY_CARD_REGIONS,
+  getDeveloperReciprocityUnlockPrice,
+  type DeveloperReciprocityUnlockPrice,
+} from "@/lib/developer-reciprocity/unlock-pricing";
+import { canPurchaseReciprocityUnlock } from "@/lib/developer-reciprocity/eligibility.mjs";
 
 const reply = (status: number, body: Record<string, unknown>) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
   if (!hasTrustedOrigin(request)) return reply(403, { error: "Request origin could not be verified." });
@@ -13,13 +21,102 @@ export async function POST(request: Request) {
   if (authError || !user) return reply(401, { error: "Please sign in first." });
 
   try {
-    const testStripeSecret = process.env.STRIPE_RECIPROCITY_TEST_SECRET_KEY;
-    if (!testStripeSecret || !testStripeSecret.startsWith("sk_test_")) {
-      return reply(503, { error: "Campaign unlock test payments are not configured yet. No payment has been started." });
+    const body = await request.json().catch(() => null);
+    const gameLinkId = body && typeof body.gameLinkId === "string" ? body.gameLinkId : "";
+    const cardCountryEstimate = body && typeof body.cardCountryEstimate === "string"
+      ? body.cardCountryEstimate.trim().toUpperCase() : "";
+    if (!UUID.test(gameLinkId)) return reply(400, { error: "Choose the game you want to continue testing." });
+    if (!DEVELOPER_RECIPROCITY_CARD_REGIONS.some(region => region.code === cardCountryEstimate)) {
+      return reply(400, { error: "Choose where your payment card was issued." });
     }
+
+    const stripeSecret = process.env.STRIPE_SECRET_KEY;
+    if (!stripeSecret || !/^sk_(?:live|test)_/.test(stripeSecret)) {
+      return reply(503, { error: "Secure Stripe Checkout is not configured. No payment has been started." });
+    }
+
     const admin = createAdminClient();
+    const { data: link, error: linkError } = await admin
+      .from("game_developer_links")
+      .select("id, imported_game_id, approved_game_id, submission_id")
+      .eq("id", gameLinkId)
+      .eq("developer_id", user.id)
+      .maybeSingle();
+    if (linkError) return reply(500, { error: "The selected game could not be verified." });
+    if (!link) return reply(404, { error: "That game is not linked to your developer account." });
+
+    // Never take payment for a game that the normal publish path would reject.
+    const { data: eligibilityData, error: eligibilityError } = await supabase.rpc(
+      "get_playtest_eligibility",
+      {
+        p_imported_game_id: link.imported_game_id,
+        p_approved_game_id: link.approved_game_id,
+        p_submission_id: link.submission_id,
+      },
+    );
+    if (eligibilityError) {
+      return reply(503, { error: "We could not confirm that this game can publish. No payment has been started." });
+    }
+    const eligibility = Array.isArray(eligibilityData) ? eligibilityData[0] : eligibilityData;
+    if (!canPurchaseReciprocityUnlock(eligibility)) {
+      const reason = typeof eligibility?.tester_hub_reason === "string"
+        ? eligibility.tester_hub_reason
+        : "This game is not currently eligible to publish a Tester Hub campaign.";
+      return reply(409, { error: reason });
+    }
+
+    // Match My Games: another open or paused campaign on any linked game
+    // blocks publishing, so block Checkout before charging in that state too.
+    const { data: linkedGames, error: linkedGamesError } = await admin
+      .from("game_developer_links")
+      .select("id, imported_game_id, approved_game_id, submission_id")
+      .eq("developer_id", user.id);
+    if (linkedGamesError) {
+      return reply(503, { error: "We could not confirm your other campaign activity. No payment has been started." });
+    }
+    const { data: activeCampaigns, error: activeCampaignsError } = await admin
+      .from("community_playtests")
+      .select("studio_link_id, imported_game_id, approved_game_id, submission_id, status")
+      .eq("developer_id", user.id)
+      .in("status", ["open", "paused"]);
+    if (activeCampaignsError) {
+      return reply(503, { error: "We could not confirm your other campaign activity. No payment has been started." });
+    }
+    const hasOtherActiveCampaign = (activeCampaigns ?? []).some((campaign) =>
+      (linkedGames ?? []).some((game) =>
+        (campaign.studio_link_id && campaign.studio_link_id === game.id) ||
+        (!campaign.studio_link_id && (
+          (!!game.imported_game_id && campaign.imported_game_id === game.imported_game_id) ||
+          (!!game.approved_game_id && campaign.approved_game_id === game.approved_game_id) ||
+          (!!game.submission_id && campaign.submission_id === game.submission_id)
+        ))
+      )
+    );
+    if (hasOtherActiveCampaign) {
+      return reply(409, { error: "Close your other active playtest before paying for another campaign unlock. No payment has been started." });
+    }
+
+    const origin = request.headers.get("origin");
+    if (!origin) return reply(400, { error: "Checkout origin is missing." });
+
+    let price: DeveloperReciprocityUnlockPrice;
+    try {
+      price = await getDeveloperReciprocityUnlockPrice(cardCountryEstimate);
+    } catch {
+      return reply(503, { error: "The current exchange-rate quote is unavailable. No payment has been started; try again shortly." });
+    }
+
     const { data: unlockId, error: createError } = await admin.rpc(
-      "create_developer_reciprocity_unlock_payment", { p_user_id: user.id },
+      "create_developer_reciprocity_unlock_payment",
+      {
+        p_user_id: user.id,
+        p_amount_pence: price.amountMinor,
+        p_currency: price.currency,
+        p_card_country_estimate: price.cardCountryEstimate,
+        p_fx_rate: price.fxRate,
+        p_fx_source: price.fxSource,
+        p_fx_reference_date: price.fxReferenceDate,
+      },
     );
     if (createError || typeof unlockId !== "string") {
       const message = createError?.message ?? "Could not prepare the campaign unlock.";
@@ -28,41 +125,61 @@ export async function POST(request: Request) {
         : message.includes("first campaign")
           ? "Your first campaign after activation is free."
           : message.includes("not enabled")
-            ? "This payment option is not enabled for your account."
+            ? "Paid campaign unlocks are not enabled for this account yet."
             : "A campaign unlock could not be started. Please refresh and try again.";
       return reply(409, { error: safeMessage });
     }
 
-    const origin = request.headers.get("origin");
-    if (!origin) return reply(400, { error: "Checkout origin is missing." });
-    const successUrl = new URL("/my-submissions?reciprocity_unlock=success&session_id={CHECKOUT_SESSION_ID}", origin);
-    const cancelUrl = new URL("/my-submissions?reciprocity_unlock=cancelled", origin);
+    const returnAnchor = `start-playtest-${gameLinkId}`;
+    const successUrl = `${origin}/my-submissions?reciprocity_unlock=success&session_id={CHECKOUT_SESSION_ID}&game_link_id=${encodeURIComponent(gameLinkId)}#${returnAnchor}`;
+    const cancelUrl = `${origin}/my-submissions?reciprocity_unlock=cancelled&game_link_id=${encodeURIComponent(gameLinkId)}#${returnAnchor}`;
+
     const session = await stripePostForm("checkout/sessions", {
       mode: "payment",
       "payment_method_types[0]": "card",
-      "line_items[0][price_data][currency]": "gbp",
-      "line_items[0][price_data][unit_amount]": "699",
-      "line_items[0][price_data][product_data][name]": "Playtested campaign unlock",
-      "line_items[0][price_data][product_data][description]": "One-time unlock for one additional Playtested campaign.",
+      "line_items[0][price_data][currency]": price.currency,
+      "line_items[0][price_data][unit_amount]": String(price.amountMinor),
+      "line_items[0][price_data][product_data][name]": "Playtested one-time campaign unlock",
+      "line_items[0][price_data][product_data][description]": `One-time unlock for one additional campaign. Total: ${price.formattedAmount}. Stripe processing costs are covered by Playtested.`,
       "line_items[0][quantity]": "1",
       "metadata[developer_reciprocity_unlock_id]": unlockId,
       "metadata[developer_user_id]": user.id,
+      "metadata[game_link_id]": gameLinkId,
+      "metadata[amount_minor]": String(price.amountMinor),
+      "metadata[currency]": price.currency,
+      "metadata[card_country_estimate]": price.cardCountryEstimate,
+      "metadata[fx_source]": price.fxSource,
+      "metadata[fx_reference_date]": price.fxReferenceDate ?? "",
       "payment_intent_data[metadata][developer_reciprocity_unlock_id]": unlockId,
       "payment_intent_data[metadata][developer_user_id]": user.id,
+      "payment_intent_data[metadata][game_link_id]": gameLinkId,
+      "payment_intent_data[metadata][amount_minor]": String(price.amountMinor),
+      "payment_intent_data[metadata][currency]": price.currency,
+      "payment_intent_data[metadata][card_country_estimate]": price.cardCountryEstimate,
       client_reference_id: unlockId,
       expires_at: String(Math.floor(Date.now() / 1000) + 30 * 60),
-      success_url: successUrl.toString(),
-      cancel_url: cancelUrl.toString(),
-    }, `playtested-reciprocity-unlock-${unlockId}`, undefined, testStripeSecret);
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+    }, `playtested-reciprocity-unlock-${unlockId}`);
 
     if (typeof session.id !== "string" || typeof session.url !== "string") {
       throw new Error("Stripe did not return a valid Checkout Session.");
     }
+
     const { data: saved, error: saveError } = await admin.rpc("set_developer_reciprocity_unlock_session", {
-      p_unlock_id: unlockId, p_user_id: user.id, p_session_id: session.id,
+      p_unlock_id: unlockId,
+      p_user_id: user.id,
+      p_session_id: session.id,
     });
     if (saveError || saved !== true) throw saveError ?? new Error("Checkout Session could not be linked to the unlock.");
-    return reply(200, { url: session.url });
+
+    return reply(200, {
+      url: session.url,
+      amountMinor: price.amountMinor,
+      currency: price.currency,
+      formattedAmount: price.formattedAmount,
+      cardCountryEstimate: price.cardCountryEstimate,
+    });
   } catch {
     return reply(500, { error: "Stripe Checkout could not be started. No campaign unlock has been issued." });
   }

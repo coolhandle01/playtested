@@ -517,7 +517,14 @@ type StudioWorkspace = {
   listings: {kind:string;id:string;title:string|null;developer_name:string|null;genre:string|null;image_url:string|null;steam_app_id:string|null}[];
 };
 
-async function DeveloperDashboard({ searchParams }: { searchParams?: Promise<{studio?:string}> } = {}) {
+type MyGamesSearchParams = {
+  studio?: string;
+  reciprocity_unlock?: string;
+  session_id?: string;
+  game_link_id?: string;
+};
+
+async function DeveloperDashboard({ searchParams }: { searchParams?: Promise<MyGamesSearchParams> } = {}) {
   await connection();
 
   const supabase = await createClient();
@@ -530,7 +537,13 @@ async function DeveloperDashboard({ searchParams }: { searchParams?: Promise<{st
     redirect("/login?next=/my-submissions");
   }
 
-  const studioId = (await searchParams)?.studio || "";
+  const resolvedSearchParams = await searchParams;
+  const studioId = resolvedSearchParams?.studio || "";
+  const unlockReturnSessionId =
+    !studioId && resolvedSearchParams?.reciprocity_unlock === "success" &&
+    typeof resolvedSearchParams.session_id === "string"
+      ? resolvedSearchParams.session_id : undefined;
+  const unlockReturnGameLinkId = resolvedSearchParams?.game_link_id || "";
   if (studioId && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(studioId)) {
     return <WorkspaceRetry message="Studio unavailable." />;
   }
@@ -1195,8 +1208,10 @@ async function DeveloperDashboard({ searchParams }: { searchParams?: Promise<{st
                 </div>}
 
                   {canEdit&&<a href={`/submit?edit=${encodeURIComponent(game.importedGameId||game.approvedGameId||game.submissionId||"")}&listing=${game.importedGameId?"imported":game.approvedGameId?"approved":"submission"}`} className="my-4 inline-block rounded-lg border border-emerald-300/30 px-4 py-2 text-sm font-semibold text-emerald-200">Edit listing</a>}
-                  <div data-start-playtest>
+                  <div id={`start-playtest-${game.linkId}`} data-start-playtest className="scroll-mt-24">
                   <StartPlaytest
+                    gameLinkId={game.linkId}
+                    unlockReturnSessionId={unlockReturnGameLinkId === game.linkId ? unlockReturnSessionId : undefined}
                     gameTitle={game.gameTitle}
                     gameGenre={game.genre === "Genre not listed" ? "" : game.genre}
                     developerName={game.developerName}
@@ -1683,7 +1698,7 @@ async function DeveloperDashboard({ searchParams }: { searchParams?: Promise<{st
  />;
 }
 
-export default function MySubmissionsPage({searchParams}:{searchParams:Promise<{studio?:string}>}) {
+export default function MySubmissionsPage({searchParams}:{searchParams:Promise<MyGamesSearchParams>}) {
   return (
     <main className="site-atmosphere-page min-h-screen text-zinc-100">
       <SiteHeader />

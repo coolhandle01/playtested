@@ -658,12 +658,13 @@ export async function POST(request: Request) {
   const eventObjectForRouting = isRecord(eventDataForRouting.object) ? eventDataForRouting.object : {};
   const eventMetadataForRouting = isRecord(eventObjectForRouting.metadata) ? eventObjectForRouting.metadata : {};
   const isPlatformUnlockEvent = typeof eventMetadataForRouting.developer_reciprocity_unlock_id === "string";
-  const webhookSecret = isPlatformUnlockEvent
-    ? process.env.STRIPE_RECIPROCITY_TEST_WEBHOOK_SECRET
-    : event.type === "application_fee.created" || event.type === "application_fee.refunded" ||
-        event.type === "application_fee.refund.updated"
-      ? process.env.STRIPE_WEBHOOK_SECRET
-      : process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
+  // Campaign unlocks are platform Checkout Sessions, so verify them with
+  // the same platform webhook secret used for other platform-level Stripe events.
+  const webhookSecret = isPlatformUnlockEvent ||
+      event.type === "application_fee.created" || event.type === "application_fee.refunded" ||
+      event.type === "application_fee.refund.updated"
+    ? process.env.STRIPE_WEBHOOK_SECRET
+    : process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
   if (!webhookSecret) {
     return NextResponse.json({ error: "Webhook is not configured." }, { status: 503 });
   }
@@ -772,9 +773,27 @@ export async function POST(request: Request) {
     }
 
 
-    if (event.type === "checkout.session.completed" && object.payment_status === "paid" && metadataUnlockId && objectId) {
+    if (event.type === "checkout.session.completed" && metadataUnlockId && objectId) {
+      const amountMinor = typeof object.amount_total === "number" ? object.amount_total : Number.NaN;
+      const currency = typeof object.currency === "string" ? object.currency.toLowerCase() : "";
+      const metadataAmount = Number(metadata.amount_minor);
+      const metadataCurrency = typeof metadata.currency === "string" ? metadata.currency.toLowerCase() : "";
+      if (
+        object.payment_status !== "paid" ||
+        !Number.isSafeInteger(amountMinor) ||
+        amountMinor <= 0 ||
+        !["gbp", "eur", "usd", "cad"].includes(currency) ||
+        metadataAmount !== amountMinor ||
+        metadataCurrency !== currency
+      ) {
+        throw new Error("Campaign unlock Checkout completed without the exact stored local-currency total.");
+      }
       const { error } = await admin.rpc("complete_developer_reciprocity_unlock_payment", {
-        p_unlock_id: metadataUnlockId, p_session_id: objectId, p_payment_intent_id: paymentIntentId,
+        p_unlock_id: metadataUnlockId,
+        p_session_id: objectId,
+        p_payment_intent_id: paymentIntentId,
+        p_amount_pence: amountMinor,
+        p_currency: currency,
       });
       if (error) throw error;
     } else if (event.type === "checkout.session.expired" && metadataUnlockId && objectId) {
