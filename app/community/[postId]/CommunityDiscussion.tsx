@@ -46,17 +46,15 @@ type DiscussionCommentNode = DiscussionComment & {
 };
 
 function buildCommentTree(comments: DiscussionComment[]): DiscussionCommentNode[] {
-  const nodes = comments.map((comment) => ({ ...comment, children: [] as DiscussionCommentNode[] }));
-  const byId = new Map(nodes.map((comment) => [comment.id, comment]));
-  const roots: DiscussionCommentNode[] = [];
+  const buildChildren = (parentId: number | null): DiscussionCommentNode[] =>
+    comments
+      .filter((comment) => comment.parent_comment_id === parentId)
+      .map((comment) => ({
+        ...comment,
+        children: buildChildren(comment.id),
+      }));
 
-  for (const comment of nodes) {
-    const parent = comment.parent_comment_id === null ? undefined : byId.get(comment.parent_comment_id);
-    if (parent && parent.id !== comment.id) parent.children.push(comment);
-    else roots.push(comment);
-  }
-
-  return roots;
+  return buildChildren(null);
 }
 
 function formatTime(dateString: string) {
@@ -188,16 +186,20 @@ export default function CommunityDiscussion({
 
       const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
 
-      for (const comment of loadedComments) {
-        if (comment.user_id) {
-          const profile = profileById.get(comment.user_id);
-          comment.isOwner = comment.user_id === "1281af8d-0681-4f06-8cfa-9b045b39e883";
-          comment.author = comment.isOwner ? "N" : profile?.display_name || "Community member";
-        }
-      }
+      const enrichedComments = loadedComments.map((comment) => {
+        if (!comment.user_id) return comment;
+        const profile = profileById.get(comment.user_id);
+        const isOwner = comment.user_id === "1281af8d-0681-4f06-8cfa-9b045b39e883";
+        return {
+          ...comment,
+          isOwner,
+          author: isOwner ? "N" : profile?.display_name || "Community member",
+        };
+      });
+      setComments(enrichedComments);
+    } else {
+      setComments(loadedComments);
     }
-
-    setComments(loadedComments);
     setReplyingToId(null);
     setReplyText("");
     setLoading(false);
