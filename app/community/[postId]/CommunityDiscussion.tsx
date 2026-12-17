@@ -299,7 +299,7 @@ export default function CommunityDiscussion({
   const renderCommentTree = (nodes: DiscussionCommentNode[], depth = 0): ReactNode => nodes.map((comment) => (
     <div key={comment.id} className="space-y-3">
       <article
-        className="rounded-xl border border-white/[0.08] bg-[#0e110f] p-5"
+        className="rounded-xl border border-[var(--pt-border)] bg-[var(--pt-surface-card)] p-5"
         style={{ marginLeft: `${Math.min(depth * 18, 54)}px` }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -327,7 +327,7 @@ export default function CommunityDiscussion({
           </button>
         </div>
         {replyingToId === comment.id && (
-          <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
+          <div className="mt-3 rounded-lg border border-[var(--pt-border)] bg-[var(--pt-surface-panel)] p-3">
             <label htmlFor={`reply-${comment.id}`} className="mb-2 block text-xs font-medium text-zinc-300">
               Reply to {comment.author}
             </label>
@@ -338,7 +338,7 @@ export default function CommunityDiscussion({
               rows={3}
               maxLength={3000}
               placeholder="Write a reply..."
-              className="w-full rounded-lg border border-white/10 bg-[#090b0a] px-3 py-2.5 text-sm leading-6 text-white outline-none placeholder:text-zinc-600 focus:border-[#77f29b]/50"
+              className="w-full rounded-lg border border-[var(--pt-border)] bg-[var(--pt-surface-input)] px-3 py-2.5 text-sm leading-6 text-white outline-none placeholder:text-zinc-600 focus:border-[#77f29b]/50"
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs text-zinc-600">{replyText.length}/3000</span>
@@ -448,7 +448,7 @@ export default function CommunityDiscussion({
                 Discussion ({comments.length})
               </h2>
 
-              <div className="mt-5 rounded-xl border border-white/[0.08] bg-[#0e110f] p-5">
+              <div className="mt-5 rounded-xl border border-[var(--pt-border)] bg-[var(--pt-surface-panel)] p-5">
                 <label
                   htmlFor="comment"
                   className="mb-3 block text-sm font-medium text-zinc-300"
@@ -463,7 +463,7 @@ export default function CommunityDiscussion({
                   rows={4}
                   maxLength={3000}
                   placeholder="Join the discussion..."
-                  className="w-full rounded-lg border border-white/10 bg-[#090b0a] px-4 py-3 text-sm leading-6 text-white outline-none placeholder:text-zinc-600 focus:border-[#77f29b]/50"
+                  className="w-full rounded-lg border border-[var(--pt-border)] bg-[var(--pt-surface-input)] px-4 py-3 text-sm leading-6 text-white outline-none placeholder:text-zinc-600 focus:border-[#77f29b]/50"
                 />
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -488,7 +488,7 @@ export default function CommunityDiscussion({
                 {renderCommentTree(commentTree)}
 
                 {comments.length === 0 && (
-                  <p className="rounded-xl border border-white/[0.08] bg-[#0e110f] p-6 text-sm text-zinc-500">
+                  <p className="rounded-xl border border-[var(--pt-border)] bg-[var(--pt-surface-card)] p-6 text-sm text-zinc-500">
                     No comments yet. Start the discussion.
                   </p>
                 )}
