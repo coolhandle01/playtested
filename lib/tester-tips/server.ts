@@ -79,10 +79,10 @@ export async function stripeV2Get(path: string, include: string[] = []) {
   return isRecord(payload) ? payload as StripeApiResponse : {};
 }
 
-export async function stripeV1Get(path: string, connectedAccountId?: string) {
+export async function stripeV1Get(path: string, connectedAccountId?: string, secretOverride?: string) {
   const response = await fetch(`https://api.stripe.com/v1/${path}`, {
     headers: {
-      Authorization: `Bearer ${stripeSecret()}`,
+      Authorization: `Bearer ${secretOverride ?? stripeSecret()}`,
       "Stripe-Version": STRIPE_API_VERSION,
       ...(connectedAccountId ? { "Stripe-Account": connectedAccountId } : {}),
     },
