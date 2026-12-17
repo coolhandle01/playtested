@@ -29,6 +29,27 @@ const csv = [
   "EXR.D.SEK.EUR.SP00.A,D,SEK,EUR,SP00,A,2026-12-15,11.2",
 ].join("\n");
 
+
+const bundledCad = loaded.getBundledEcbTesterTipMinimumMarginQuote("cad", {
+  now: new Date("2026-12-17T14:00:00.000Z"),
+});
+assert.equal(bundledCad.fxReferenceDate, "2026-12-16");
+assert.equal(bundledCad.fxSource, "ECB_EXR_DAILY_REFERENCE_BUNDLED_FALLBACK_2026-12-16_PLUS_500BPS");
+assert.equal(bundledCad.fxBufferBps, 500);
+assert.equal(bundledCad.fxRate, Number(((1.5461 / 0.83885) * 1.05).toFixed(10)));
+assert.equal(bundledCad.minimumRetainedMinor, Math.ceil(100 * bundledCad.fxRate));
+const bundledUsd = loaded.getBundledEcbTesterTipMinimumMarginQuote("usd", {
+  now: new Date("2026-12-17T14:00:00.000Z"),
+});
+assert.equal(bundledUsd.fxRate, Number(((1.0704 / 0.83885) * 1.05).toFixed(10)));
+const bundledEur = loaded.getBundledEcbTesterTipMinimumMarginQuote("eur", {
+  now: new Date("2026-12-17T14:00:00.000Z"),
+});
+assert.equal(bundledEur.fxRate, Number(((1 / 0.83885) * 1.05).toFixed(10)));
+assert.throws(() => loaded.getBundledEcbTesterTipMinimumMarginQuote("cad", {
+  now: new Date("2026-12-21T14:00:00.000Z"),
+}), /four-day freshness window/);
+
 const parsed = loaded.parseEcbDailyReferenceCsv(csv);
 assert.equal(parsed.length, 11);
 assert.equal(parsed.find(x => x.currency === "gbp")?.value, 0.875);

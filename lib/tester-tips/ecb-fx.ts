@@ -10,6 +10,25 @@ const NON_GBP_CURRENCIES = [
   "usd", "cad", "eur", "czk", "dkk", "huf", "chf",
   "nok", "pln", "ron", "sek",
 ];
+
+// Last-resort reference snapshot for the admin-only, quote-only regional
+// simulator. Values are the ECB's 16 Dec 2026 euro reference rates.
+// It is date-bounded by MAX_AGE_MS and never used to authorise or price checkout.
+const BUNDLED_ECB_REFERENCE_DATE = "2026-12-16";
+const BUNDLED_ECB_UNITS_PER_EUR: Readonly<Record<string, number>> = Object.freeze({
+  gbp: 0.83885,
+  usd: 1.0704,
+  cad: 1.5461,
+  czk: 24.519,
+  dkk: 7.4758,
+  huf: 367.48,
+  chf: 0.9326,
+  nok: 10.8365,
+  pln: 4.4683,
+  ron: 5.3471,
+  sek: 11.3685,
+});
+const BUNDLED_ECB_SOURCE = "ECB_EXR_DAILY_REFERENCE_BUNDLED_FALLBACK_2026-12-16_PLUS_500BPS";
 const MAX_AGE_MS = 4 * 24 * 60 * 60 * 1000;
 const SAFETY_BUFFER_BPS = 500;
 // The ECB reference rate is daily, so retain a shared server-process copy for
@@ -163,6 +182,97 @@ export async function fetchEcbTesterTipMinimumMarginQuotes(options: {
   } finally {
     if (ecbQuotesFetchInFlight === pendingFetch) ecbQuotesFetchInFlight = null;
   }
+}
+
+/**
+ * Dated ECB fallback used only by the authenticated, quote-only admin
+ * simulator. The live pricing endpoint remains preferred whenever a valid
+ * in-process rate set exists. A background refresh seeds the process cache
+ * for subsequent requests, but this request does not wait for ECB.
+ */
+export function getBundledEcbTesterTipMinimumMarginQuote(
+  currency: string,
+  options: { now?: Date } = {},
+) {
+  const normalized = currency.trim().toLowerCase();
+  if (!SUPPORTED.has(normalized)) throw new Error("Unsupported tester-tip currency.");
+  if (normalized === "gbp") {
+    return {
+      currency: "gbp", minimumRetainedMinor: 100, fxRate: 1,
+      fxSource: "GBP_FIXED", fxReferenceDate: null,
+      fxVerifiedAt: null, fxBufferBps: 0,
+    };
+  }
+  const now = options.now ?? new Date();
+  const referenceTime = Date.parse(BUNDLED_ECB_REFERENCE_DATE + "T00:00:00.000Z");
+  if (!Number.isFinite(referenceTime) || referenceTime > now.getTime() + 24 * 60 * 60 * 1000 ||
+      now.getTime() - referenceTime > MAX_AGE_MS) {
+    throw new Error("The bundled ECB fallback is outside the four-day freshness window.");
+  }
+  const gbpPerEur = BUNDLED_ECB_UNITS_PER_EUR.gbp;
+  const destinationPerEur = normalized === "eur" ? 1 : BUNDLED_ECB_UNITS_PER_EUR[normalized];
+  if (!destinationPerEur || !gbpPerEur) {
+    throw new Error("No bundled ECB reference rate exists for " + normalized.toUpperCase() + ".");
+  }
+  const rate = Number(((destinationPerEur / gbpPerEur) * (1 + SAFETY_BUFFER_BPS / 10_000)).toFixed(10));
+  const quote = {
+    rate,
+    source: BUNDLED_ECB_SOURCE,
+    verifiedAt: BUNDLED_ECB_REFERENCE_DATE + "T00:00:00.000Z",
+    referenceDate: BUNDLED_ECB_REFERENCE_DATE,
+    bufferBps: SAFETY_BUFFER_BPS,
+  };
+  return {
+    currency: normalized,
+    minimumRetainedMinor: calculateMinimumRetainedMinorUnits(normalized, quote),
+    fxRate: quote.rate,
+    fxSource: quote.source,
+    fxReferenceDate: quote.referenceDate,
+    fxVerifiedAt: quote.verifiedAt,
+    fxBufferBps: quote.bufferBps,
+  };
+}
+
+/**
+ * Fast path for admin regional fee previews. Use a fresh in-process ECB quote
+ * when available; otherwise return the date-bounded official snapshot
+ * immediately and refresh the shared cache without blocking the preview.
+ */
+export async function getAdminPreviewMinimumRetainedMarginQuote(currency: string) {
+  const normalized = currency.trim().toLowerCase();
+  if (!SUPPORTED.has(normalized)) throw new Error("Unsupported tester-tip currency.");
+  if (normalized === "gbp") return getBundledEcbTesterTipMinimumMarginQuote("gbp");
+
+  const now = new Date();
+  const cachedQuote = cachedEcbQuotes?.quotes[normalized];
+  const cachedReferenceTime = cachedQuote?.referenceDate
+    ? Date.parse(cachedQuote.referenceDate + "T00:00:00.000Z")
+    : Number.NaN;
+  if (cachedQuote && Number.isFinite(cachedReferenceTime) &&
+      cachedReferenceTime <= now.getTime() + 24 * 60 * 60 * 1000 &&
+      now.getTime() - cachedReferenceTime <= MAX_AGE_MS) {
+    if (!cachedEcbQuotes || now.getTime() - cachedEcbQuotes.cachedAt >= ECB_QUOTES_CACHE_TTL_MS) {
+      void fetchEcbTesterTipMinimumMarginQuotes().catch(() => undefined);
+    }
+    return {
+      currency: normalized,
+      minimumRetainedMinor: calculateMinimumRetainedMinorUnits(normalized, cachedQuote),
+      fxRate: cachedQuote.rate,
+      fxSource: cachedQuote.source,
+      fxReferenceDate: cachedQuote.referenceDate,
+      fxVerifiedAt: cachedQuote.verifiedAt,
+      fxBufferBps: cachedQuote.bufferBps,
+    };
+  }
+
+  // The fallback is allowed only for this explicitly admin-authorised,
+  // quote-only call. Standard quotes and every checkout still require a live
+  // ECB quote through getMinimumRetainedMarginQuote().
+  const fallback = getBundledEcbTesterTipMinimumMarginQuote(normalized, { now });
+  if (!ecbQuotesFetchInFlight) {
+    void fetchEcbTesterTipMinimumMarginQuotes().catch(() => undefined);
+  }
+  return fallback;
 }
 
 export async function getMinimumRetainedMarginQuote(currency: string, options: {

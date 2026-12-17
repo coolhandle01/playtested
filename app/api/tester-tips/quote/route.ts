@@ -13,7 +13,7 @@ import { sendTesterPayoutSetupEmail } from "@/lib/tester-tips/payout-setup-email
 import { testerTipNotificationsEnabled } from "@/lib/tester-tips/notifications-enabled.mjs";
 import { loadTesterTipSettlementCurrency } from "@/lib/tester-tips/settlement-currency";
 import { formatMinorAmount, getTesterTipChargeCurrency } from "@/lib/tester-tips/currency.mjs";
-import { getMinimumRetainedMarginQuote } from "@/lib/tester-tips/ecb-fx";
+import { getAdminPreviewMinimumRetainedMarginQuote, getMinimumRetainedMarginQuote } from "@/lib/tester-tips/ecb-fx";
 import { getLocalTipAmountBounds } from "@/lib/tester-tips/local-currency-fees";
 import { estimatePublicRegionStripeFees, getPublicRegionSelfTestProcessingPreviewRule, PUBLIC_REGION_PREVIEW_COUNTRIES } from "@/lib/tester-tips/public-region-preview.mjs";
 
@@ -117,7 +117,9 @@ export async function GET(request: Request) {
       if (!simulatedCurrency) {
         return NextResponse.json({ error: "The selected preview region does not have a supported local payout currency." }, { status: 400 });
       }
-      const marginQuote = await getMinimumRetainedMarginQuote(simulatedCurrency);
+      const marginQuote = adminPreviewAuthorized
+        ? await getAdminPreviewMinimumRetainedMarginQuote(simulatedCurrency)
+        : await getMinimumRetainedMarginQuote(simulatedCurrency);
       const { minimumTipMinor, maximumTipMinor } = getLocalTipAmountBounds(
         simulatedCurrency, marginQuote.fxRate,
       );
@@ -132,6 +134,9 @@ export async function GET(request: Request) {
           simulatedPayoutCountry: true,
           minimumTipAmountPence: minimumTipMinor,
           maximumTipAmountPence: maximumTipMinor,
+          minimumMarginFxSource: marginQuote.fxSource,
+          minimumMarginFxReferenceDate: marginQuote.fxReferenceDate,
+          minimumMarginFxBufferBps: marginQuote.fxBufferBps,
           presetTipAmountsPence: [500, 1000, 1500].map((gbpMinor) =>
             Math.max(minimumTipMinor, Math.min(maximumTipMinor, Math.round(gbpMinor * unbufferedRate))),
           ),
@@ -204,11 +209,12 @@ export async function GET(request: Request) {
         minimumMarginFxRate: pricing.minimumMarginFxRate,
         minimumMarginFxSource: pricing.minimumMarginFxSource,
         minimumMarginFxReferenceDate: pricing.minimumMarginFxReferenceDate,
+        minimumMarginFxBufferBps: marginQuote.fxBufferBps,
         minimumTipAmountPence: minimumTipMinor,
         maximumTipAmountPence: maximumTipMinor,
         pricingPreviewOnly: true,
         pricingSourceUrl: allowanceRule.public_pricing_source_url,
-        pricingBasis: `${allowanceRule.public_pricing_label}. Indicative public Stripe online card list pricing, not an account-specific Stripe Connect quote. The domestic UK / EEA estimate uses the published premium-card ceiling. This model assumes the charge and connected-account settlement currencies match, so it does not add Stripe's currency-conversion surcharge. Platform-level FX, bank-payout costs, account-specific / negotiated pricing and fixed connected-account fees are not included.`,
+        pricingBasis: `${allowanceRule.public_pricing_label}. Indicative public Stripe online card list pricing, not an account-specific Stripe Connect quote. The domestic UK / EEA estimate uses the published premium-card ceiling. The GBP-to-local minimum-margin conversion uses ECB reference rates dated ${marginQuote.fxReferenceDate ?? "not applicable"} with a ${marginQuote.fxBufferBps} bps safety buffer (${marginQuote.fxSource}). This model assumes the charge and connected-account settlement currencies match, so it does not add Stripe's currency-conversion surcharge. Platform-level FX, bank-payout costs, account-specific / negotiated pricing and fixed connected-account fees are not included.`,
       }, { headers: { "Cache-Control": "private, no-store" } });
     }
 
