@@ -64,7 +64,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
   const [tipPresetAmountsPence, setTipPresetAmountsPence] = useState([500, 1000, 1500]);
   const [cardCountryEstimate, setCardCountryEstimate] = useState("GB");
   const [customTipSelected, setCustomTipSelected] = useState(false);
-  const [tipQuote, setTipQuote] = useState<{tipAmountPence:number;platformFeePence:number;processingFeeAllowancePence:number|null;applicationFeeAmountPence?:number;totalAmountPence:number|null;currency?:string;processingFeePolicy?:string;feeVerificationPending?:boolean}|null>(null);
+  const [tipQuote, setTipQuote] = useState<{tipAmountPence:number;platformFeePence:number;processingFeeAllowancePence:number|null;applicationFeeAmountPence?:number;totalAmountPence:number|null;currency?:string;processingFeePolicy?:string;feeVerificationPending?:boolean;pricingPreviewOnly?:boolean;pricingBasis?:string}|null>(null);
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(null);
   const privateSandboxAllowed = testId === "c34faacc-5877-4ec6-93b4-b0ff67b62e80" && authenticatedUserId === "1281af8d-0681-4f06-8cfa-9b045b39e883";
   const [privateSandboxMode, setPrivateSandboxMode] = useState(false);
@@ -497,6 +497,11 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
                 <div className="flex justify-between gap-3 text-zinc-400"><span>Playtested fee</span><span className="shrink-0 tabular-nums">{formatMoney(tipQuote.platformFeePence, tipQuote.currency ?? tipCurrency)}</span></div>
                 <div className="flex justify-between gap-3 text-zinc-400"><span>Estimated Stripe processing and FX</span><span className="shrink-0 tabular-nums">{tipQuote.processingFeeAllowancePence == null ? "Awaiting verification" : formatMoney(tipQuote.processingFeeAllowancePence, tipQuote.currency ?? tipCurrency)}</span></div>
                 <div className="flex justify-between gap-3 border-t border-white/10 pt-2 font-bold text-white"><span>Total you pay</span><span className="shrink-0 tabular-nums">{tipQuote.totalAmountPence == null ? "Awaiting verification" : formatMoney(tipQuote.totalAmountPence, tipQuote.currency ?? tipCurrency)}</span></div>
+                {tipQuote.pricingPreviewOnly && (
+                  <p className="border-t border-white/10 pt-2 text-xs leading-5 text-amber-200">
+                    Admin preview only. {tipQuote.pricingBasis} No live pricing rule has been enabled and no payment can be made from this self-test.
+                  </p>
+                )}
                 {privateSandboxMode && <p className="border-t border-white/10 pt-2 text-xs leading-5 text-amber-200">{tipQuote.feeVerificationPending ? "Stripe processing rates are still awaiting verification. This is a quote preview only. Payment is disabled until the fee allowance is confirmed." : "Sandbox estimate only. Stripe's final processing charge may differ."}</p>}
               </div>
             )}

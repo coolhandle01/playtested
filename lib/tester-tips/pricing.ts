@@ -29,6 +29,7 @@ export function calculateLocalCurrencyTesterTipPricing(args: {
   feeRules: TesterTipFeeRule[];
   allowanceRule: TesterTipProcessingAllowanceRule;
   marginQuote: TesterTipMarginQuote;
+  previewOnly?: boolean;
 }) {
   const currency = args.chargeCurrency.trim().toLowerCase();
   const payoutCountry = args.payoutCountry.trim().toUpperCase();
@@ -48,7 +49,9 @@ export function calculateLocalCurrencyTesterTipPricing(args: {
     throw new Error("The ECB FX reference date is required for local-currency pricing.");
   }
   const allowanceRule = args.allowanceRule;
-  if (!allowanceRule || allowanceRule.enabled !== true ||
+  const previewOnly = args.previewOnly === true;
+  if (!allowanceRule ||
+      (previewOnly ? allowanceRule.enabled !== false : allowanceRule.enabled !== true) ||
       allowanceRule.payout_country?.trim().toUpperCase() !== payoutCountry ||
       allowanceRule.charge_currency?.trim().toLowerCase() !== currency ||
       allowanceRule.settlement_currency?.trim().toLowerCase() !== currency ||
@@ -83,6 +86,7 @@ export function calculateLocalCurrencyTesterTipPricing(args: {
     args.tipAmountMinor,
     platformFeeMinor,
     args.allowanceRule,
+    { allowUnverifiedPreview: previewOnly },
   );
   const applicationFeeMinor = platformFeeMinor + processingFeeAllowanceMinor;
   const totalMinor = args.tipAmountMinor + applicationFeeMinor;
@@ -108,6 +112,7 @@ export function calculateLocalCurrencyTesterTipPricing(args: {
       fx_rate_bps: args.allowanceRule.fx_rate_bps,
       fx_fixed_pence: args.allowanceRule.fx_fixed_pence,
       processing_verification_reference: args.allowanceRule.verification_reference,
+      pricing_preview_only: previewOnly,
       minimum_platform_retained_minor: args.marginQuote.minimumRetainedMinor,
       minimum_margin_fx_rate: args.marginQuote.fxRate,
       minimum_margin_fx_source: args.marginQuote.fxSource,
@@ -131,6 +136,7 @@ export function calculateLocalCurrencyTesterTipPricing(args: {
     processingFeeAllowanceMinor,
     applicationFeeMinor,
     totalMinor,
+    pricingPreviewOnly: previewOnly,
     minimumMarginFxRate: args.marginQuote.fxRate,
     minimumMarginFxSource: args.marginQuote.fxSource,
     minimumMarginFxReferenceDate: args.marginQuote.referenceDate,

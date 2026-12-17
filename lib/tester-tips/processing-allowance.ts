@@ -18,13 +18,15 @@ export function calculateTesterTipProcessingAllowancePence(
   tipAmountPence: number,
   platformFeePence: number,
   rule: TesterTipProcessingAllowanceRule,
+  options: { allowUnverifiedPreview?: boolean } = {},
 ) {
   const verificationReference = typeof rule.verification_reference === "string"
     ? rule.verification_reference.trim()
     : "";
   const hasVerifiedReference =
     /^(ACCOUNT_VERIFIED|STRIPE_SUPPORT_CASE):\d{4}-\d{2}-\d{2}:.+$/.test(verificationReference);
-  if (!rule.enabled || !hasVerifiedReference) {
+  const allowUnverifiedPreview = options.allowUnverifiedPreview === true && rule.enabled === false;
+  if ((!rule.enabled || !hasVerifiedReference) && !allowUnverifiedPreview) {
     throw new Error("Stripe processing pricing has not been verified with dated account or Stripe support evidence for this tester payout route. No payment has been started.");
   }
   if (typeof rule.charge_currency !== "string" || !/^[a-z]{3}$/.test(rule.charge_currency) ||

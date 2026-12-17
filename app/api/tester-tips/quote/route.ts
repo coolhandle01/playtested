@@ -15,6 +15,36 @@ import { formatMinorAmount, getTesterTipChargeCurrency } from "@/lib/tester-tips
 import { getMinimumRetainedMarginQuote } from "@/lib/tester-tips/ecb-fx";
 import { getLocalTipAmountBounds } from "@/lib/tester-tips/local-currency-fees";
 
+function getPublicUkSelfTestProcessingPreviewRule(
+  payoutCountry: string,
+  chargeCurrency: string,
+  settlementCurrency: string,
+  cardOrigin: string,
+) {
+  if (payoutCountry !== "GB" || chargeCurrency !== "gbp" || settlementCurrency !== "gbp") {
+    return null;
+  }
+  const processingRateBpsByOrigin: Record<string, number> = {
+    domestic: 280,
+    eea: 250,
+    international: 315,
+  };
+  const processingRateBps = processingRateBpsByOrigin[cardOrigin];
+  if (!Number.isSafeInteger(processingRateBps)) return null;
+  return {
+    payout_country: "GB",
+    charge_currency: "gbp",
+    settlement_currency: "gbp",
+    card_origin: cardOrigin,
+    processing_rate_bps: processingRateBps,
+    processing_fixed_pence: 20,
+    fx_rate_bps: 0,
+    fx_fixed_pence: 0,
+    enabled: false,
+    verification_reference: null,
+  };
+}
+
 export async function GET(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
@@ -207,8 +237,19 @@ export async function GET(request: Request) {
       p_settlement_currency: settlementCurrency, p_card_origin: cardOriginPricing,
     });
     if (allowanceError) throw allowanceError;
-    const allowanceRule = Array.isArray(allowanceRows) ? allowanceRows[0] : null;
-    if (!allowanceRule) {
+    const configuredAllowanceRule = Array.isArray(allowanceRows) ? allowanceRows[0] : null;
+    let allowanceRule = configuredAllowanceRule;
+    let pricingPreviewOnly = false;
+    if ((!allowanceRule || allowanceRule.enabled !== true) && selfTestQuoteOnly) {
+      const previewRule = getPublicUkSelfTestProcessingPreviewRule(
+        country, chargeCurrency, settlementCurrency, cardOriginPricing,
+      );
+      if (previewRule) {
+        allowanceRule = previewRule;
+        pricingPreviewOnly = true;
+      }
+    }
+    if (!allowanceRule || (allowanceRule.enabled !== true && !pricingPreviewOnly)) {
       return NextResponse.json(
         { error: "Stripe processing pricing has not been verified for this tester payout route. No payment has been started." },
         { status: 503, headers: { "Cache-Control": "private, no-store" } },
@@ -223,6 +264,7 @@ export async function GET(request: Request) {
       cardCountryEstimate: cardCountry,
       feeRules: (rules ?? []) as TesterTipFeeRule[],
       allowanceRule,
+      previewOnly: pricingPreviewOnly,
       marginQuote: {
         minimumRetainedMinor: marginQuote.minimumRetainedMinor,
         fxRate: marginQuote.fxRate,
@@ -250,6 +292,10 @@ export async function GET(request: Request) {
       minimumMarginFxReferenceDate: pricing.minimumMarginFxReferenceDate,
       minimumTipAmountPence: minimumTipMinor,
       maximumTipAmountPence: maximumTipMinor,
+      pricingPreviewOnly,
+      pricingBasis: pricingPreviewOnly
+        ? "Public UK Stripe online card pricing baseline. UK domestic uses the premium-card ceiling; EEA and international rates use published UK online card rates. This is an estimate, not account-specific verification."
+        : "Dated account-specific Stripe pricing evidence.",
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Unable to calculate the tip.";

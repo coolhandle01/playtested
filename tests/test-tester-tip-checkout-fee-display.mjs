@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 const component = await readFile(new URL("../app/components/FeedbackUsefulness.tsx", import.meta.url), "utf8");
 const checkout = await readFile(new URL("../app/api/tester-tips/checkout/route.ts", import.meta.url), "utf8");
 const quote = await readFile(new URL("../app/api/tester-tips/quote/route.ts", import.meta.url), "utf8");
+const previewPricing = await readFile(new URL("../lib/tester-tips/pricing.ts", import.meta.url), "utf8");
+const previewAllowance = await readFile(new URL("../lib/tester-tips/processing-allowance.ts", import.meta.url), "utf8");
 
 assert.ok(quote.includes('if (!currencyOnly && (amount === null || !/^\\d+$/.test(amount)))'),
   "the quote endpoint must accept numeric tip amounts and allow the authenticated currency-only discovery request");
@@ -80,4 +82,24 @@ assert.ok(checkout.includes('"line_items[0][price_data][currency]": chargeCurren
   "the tester reward must be charged in the verified local currency");
 assert.ok(checkout.includes('"line_items[1][price_data][currency]": chargeCurrency'),
   "the Playtested fee must be charged in the verified local currency");
+
+assert.match(quote, /getPublicUkSelfTestProcessingPreviewRule/,
+  "only a self-test quote may fall back to the public UK pricing preview");
+assert.match(quote, /\(!allowanceRule \|\| allowanceRule\.enabled !== true\) && selfTestQuoteOnly/,
+  "unverified pricing fallback must be restricted to the authenticated developer self-test");
+assert.match(quote, /payoutCountry !== "GB" \|\| chargeCurrency !== "gbp" \|\| settlementCurrency !== "gbp"/,
+  "public preview must be restricted to the UK payout and GBP settlement account");
+assert.match(quote, /domestic: 280,[\s\S]*eea: 250,[\s\S]*international: 315/,
+  "preview must use the published UK premium-card ceiling, EEA and international rates");
+assert.match(previewPricing, /previewOnly \? allowanceRule\.enabled !== false : allowanceRule\.enabled !== true/,
+  "preview calculations must use a disabled rule and cannot activate a live rule");
+assert.match(previewAllowance, /options: \{ allowUnverifiedPreview\?: boolean \} = \{\}/,
+  "unverified fee calculations must require an explicit preview-only option");
+assert.match(component, /tipQuote\.pricingPreviewOnly/,
+  "My Games must disclose when the result is a public-rate preview");
+assert.match(checkout, /if \(test\.tester_id === user\.id\) return reply\(403/,
+  "live checkout must continue to reject self-tipping");
+assert.match(checkout, /if \(await pauseState\(\)\) return reply\(503/,
+  "live checkout must remain blocked while tipping is paused");
+
 console.log("Tester-tip checkout processing-fee display tests passed.");
