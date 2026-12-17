@@ -48,7 +48,11 @@ export async function GET(request: Request) {
     if (testError || !test) return NextResponse.json({ error: "Feedback was not found." }, { status: 404 });
     const { data: campaign, error: campaignError } = await admin.from("community_playtests")
       .select("developer_id,title").eq("id", test.playtest_id).maybeSingle();
-    if (campaignError || !campaign || campaign.developer_id !== user.id || test.tester_id === user.id) {
+    const selfTestQuoteOnly = test.tester_id === user.id;
+    const selfTestQuoteRequested = params.get("selfTest") === "1";
+    if (campaignError || !campaign || campaign.developer_id !== user.id ||
+        (selfTestQuoteOnly && !currencyOnly && !selfTestQuoteRequested) ||
+        (!selfTestQuoteOnly && selfTestQuoteRequested)) {
       return NextResponse.json({ error: "Only the developer who owns this playtest can calculate its tip." }, { status: 403 });
     }
     if (test.status !== "reviewed" || test.review_outcome !== "accepted" ||
@@ -65,7 +69,7 @@ export async function GET(request: Request) {
       });
       if (legacyError) throw legacyError;
       const hasLegacyExpressAccount = legacyRows === true || legacyRows?.[0]?.has_legacy_express_account === true;
-      if (testerTipNotificationsEnabled() && !currencyOnly) {
+      if (testerTipNotificationsEnabled() && !currencyOnly && !selfTestQuoteOnly) {
         const notificationRpc = hasLegacyExpressAccount
           ? "notify_tester_tip_standard_account_required"
           : "notify_tester_tip_payout_setup_required";
@@ -178,6 +182,7 @@ export async function GET(request: Request) {
       return NextResponse.json({
         currency: chargeCurrency,
         chargeCurrency,
+        selfTestQuoteOnly,
         settlementCurrency,
         payoutCountry: country,
         minimumTipAmountPence: minimumTipMinor,

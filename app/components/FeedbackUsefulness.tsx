@@ -58,6 +58,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
   const [tipCurrency, setTipCurrency] = useState("gbp");
   const [tipCurrencyLoading, setTipCurrencyLoading] = useState(false);
   const [tipCurrencyReady, setTipCurrencyReady] = useState(false);
+  const [tipSelfTestQuoteOnly, setTipSelfTestQuoteOnly] = useState(false);
   const [tipMinimumAmountPence, setTipMinimumAmountPence] = useState(500);
   const [tipMaximumAmountPence, setTipMaximumAmountPence] = useState(3000);
   const [tipPresetAmountsPence, setTipPresetAmountsPence] = useState([500, 1000, 1500]);
@@ -136,6 +137,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
         }
         if (!active) return;
         setTipCurrency(data.currency.toLowerCase());
+        setTipSelfTestQuoteOnly(data.selfTestQuoteOnly === true);
         setTipMinimumAmountPence(data.minimumTipAmountPence);
         setTipMaximumAmountPence(data.maximumTipAmountPence);
         setTipPresetAmountsPence(data.presetTipAmountsPence);
@@ -196,7 +198,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
           feeVerificationPending: data.feeVerificationPending === true,
         });
       } else {
-        const response = await fetch("/api/tester-tips/quote?tipAmountPence=" + pence + "&testId=" + encodeURIComponent(testId) + "&cardCountry=" + encodeURIComponent(cardCountryEstimate), { cache: "no-store" });
+        const response = await fetch("/api/tester-tips/quote?tipAmountPence=" + pence + "&testId=" + encodeURIComponent(testId) + "&cardCountry=" + encodeURIComponent(cardCountryEstimate) + (tipSelfTestQuoteOnly ? "&selfTest=1" : ""), { cache: "no-store" });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "Unable to calculate the fee.");
         setTipQuote(data);
@@ -498,13 +500,20 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
                 {privateSandboxMode && <p className="border-t border-white/10 pt-2 text-xs leading-5 text-amber-200">{tipQuote.feeVerificationPending ? "Stripe processing rates are still awaiting verification. This is a quote preview only. Payment is disabled until the fee allowance is confirmed." : "Sandbox estimate only. Stripe's final processing charge may differ."}</p>}
               </div>
             )}
+            {tipSelfTestQuoteOnly && tipQuote && (
+              <p className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/[0.04] p-3 text-xs leading-5 text-amber-100">
+                Test calculation only. You cannot send a payment to yourself.
+              </p>
+            )}
             {tipError && <p role="alert" className="mt-3 text-xs text-red-300">{tipError}</p>}
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" onClick={() => setTipOpen(false)} disabled={tipCheckoutBusy} className="rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-zinc-300 hover:bg-white/5 disabled:opacity-50">Cancel</button>
-              <button type="button" onClick={() => void startTipCheckout()} disabled={!tipQuote || (!privateSandboxMode && !tipCurrencyReady) || (privateSandboxMode && Boolean(tipQuote.feeVerificationPending)) || tipCheckoutBusy}
-                className="rounded-lg bg-[#77f29b] px-4 py-2.5 text-sm font-bold text-[#071009] hover:bg-[#8af6a8] disabled:cursor-not-allowed disabled:opacity-40">
-                {tipCheckoutBusy ? "Opening checkout..." : "Continue to secure checkout"}
-              </button>
+              {!tipSelfTestQuoteOnly && (
+                <button type="button" onClick={() => void startTipCheckout()} disabled={!tipQuote || (!privateSandboxMode && !tipCurrencyReady) || (privateSandboxMode && Boolean(tipQuote.feeVerificationPending)) || tipCheckoutBusy}
+                  className="rounded-lg bg-[#77f29b] px-4 py-2.5 text-sm font-bold text-[#071009] hover:bg-[#8af6a8] disabled:cursor-not-allowed disabled:opacity-40">
+                  {tipCheckoutBusy ? "Opening checkout..." : "Continue to secure checkout"}
+                </button>
+              )}
             </div>
           </section>
         </div>
