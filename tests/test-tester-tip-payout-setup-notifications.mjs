@@ -7,6 +7,11 @@ const migration = await readFile(new URL(
   import.meta.url,
 ), "utf8");
 
+const minimumMigration = await readFile(new URL(
+  "../supabase/migrations/20261214095900_tester_tip_setup_notification_minimum.sql",
+  import.meta.url,
+), "utf8");
+
 const db = new PGlite();
 try {
   await db.exec(`
@@ -48,6 +53,7 @@ try {
     );
   `);
   await db.exec(migration);
+  await db.exec(minimumMigration);
 
   const developer = "90000000-0000-4000-8000-000000000001";
   const tester = "90000000-0000-4000-8000-000000000002";
@@ -87,7 +93,16 @@ try {
   await assert.rejects(db.query("SELECT public.notify_tester_tip_payout_setup_required($1,$2,$3)",
     [feedback,admin,1000]),/developer does not own this tip recipient/);
   await assert.rejects(db.query("SELECT public.notify_tester_tip_payout_setup_required($1,$2,$3)",
-    [feedback,developer,400]),/Invalid tester tip payout notification details/);
+    [feedback,developer,200]),/Invalid tester tip payout notification details/);
+
+  const lowTipFeedback = "10000000-0000-4000-8000-000000000002";
+  await db.query(`INSERT INTO community_game_tests(
+    id,playtest_id,tester_id,status,review_outcome,replacement_at,feedback_usefulness
+  ) VALUES ($1,$2,$3,'reviewed','accepted',NULL,'useful')`, [lowTipFeedback,campaign,tester]);
+  await db.query("SELECT public.notify_tester_tip_payout_setup_required($1,$2,$3)",
+    [lowTipFeedback,developer,300]);
+  assert.equal((await db.query("SELECT tip_amount_pence FROM playtested_studios.tester_tip_payout_setup_waitlist WHERE test_id=$1", [lowTipFeedback])).rows[0].tip_amount_pence,300,
+    "the minimum £3 tip must be accepted by the setup notification waitlist");
 
   assert.equal((await db.query("SELECT has_function_privilege('authenticated', 'public.notify_tester_tip_payout_setup_required(uuid,uuid,integer)', 'EXECUTE') AS allowed")).rows[0].allowed,false);
   assert.equal((await db.query("SELECT has_function_privilege('service_role', 'public.notify_tester_tip_payout_setup_required(uuid,uuid,integer)', 'EXECUTE') AS allowed")).rows[0].allowed,true);

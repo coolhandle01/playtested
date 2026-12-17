@@ -1354,6 +1354,19 @@ function TesterPage() {
         )
       );
       setJustClaimedId(game.submission_id);
+      // Starting a reserved test should bring the active-test section back
+      // into view, even when the same claim ID was already scrolled into view
+      // by the earlier claim action and the state update is therefore a no-op.
+      requestAnimationFrame(() => {
+        const heading = document.getElementById("active-tests-heading");
+        if (heading) {
+          heading.style.scrollMarginTop = "100px";
+          heading.scrollIntoView({
+            block: "start",
+            behavior: "instant",
+          });
+        }
+      });
 
       showMessage(
         keyResult.error

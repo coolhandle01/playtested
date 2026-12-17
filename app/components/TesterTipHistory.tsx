@@ -2,8 +2,10 @@
 import {useEffect,useState} from "react";
 import {createClient} from "@/lib/supabase";
 
-type TipRow={test_id:string;tip_amount_pence:number;paid_at:string|null};
-const gbp=new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"});
+type TipRow={test_id:string;tip_amount_pence:number;currency?:string;paid_at:string|null};
+const formatMoney=(amountMinor:number,currency:string)=>new Intl.NumberFormat("en-GB",{
+  style:"currency",currency:currency.toUpperCase(),minimumFractionDigits:2,maximumFractionDigits:2,
+}).format(amountMinor/100);
 let historyRequest: Promise<TipRow[]> | null = null;
 function loadTipHistory(): Promise<TipRow[]> {
   if (!historyRequest) {
@@ -28,10 +30,10 @@ export default function TesterTipHistory({testId,variant="badge"}:{testId:string
     setRow(rows.find(item=>item.test_id===testId)??null);setLoaded(true);
   }).catch(()=>{if(active)setLoaded(true);});return()=>{active=false;};},[testId]);
   if(!loaded||!row)return null;
-  if(variant==="badge") return <span className="inline-flex shrink-0 items-center rounded-full border border-[#77f29b]/30 bg-[#77f29b]/10 px-2.5 py-1 text-xs font-semibold text-[#aef8c2]">Tipped {gbp.format(row.tip_amount_pence/100)}</span>;
+  if(variant==="badge") return <span className="inline-flex shrink-0 items-center rounded-full border border-[#77f29b]/30 bg-[#77f29b]/10 px-2.5 py-1 text-xs font-semibold text-[#aef8c2]">Tipped {formatMoney(row.tip_amount_pence,row.currency??"gbp")}</span>;
   return <div className="mt-4 rounded-lg border border-[#77f29b]/25 bg-[#77f29b]/[0.04] p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm font-semibold text-[#aef8c2]">{gbp.format(row.tip_amount_pence/100)} Tip received</p>
+      <p className="text-sm font-semibold text-[#aef8c2]">{formatMoney(row.tip_amount_pence,row.currency??"gbp")} Tip received</p>
       <p className="text-xs text-zinc-500">{row.paid_at?new Date(row.paid_at).toLocaleString():"Payment confirmed"}</p>
     </div>
     <p className="mt-2 text-sm leading-6 text-zinc-300">A developer appreciated your feedback and sent you a tip. Thank you for helping make Playtested a stronger community.</p>

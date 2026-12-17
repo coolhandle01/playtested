@@ -1,9 +1,9 @@
 name: Tester tips Stripe managed pricing
 on:
   push:
-    branches: [feature/tester-tips-stripe-managed-pricing, feature/admin-tester-tip-emergency-pause, feature/tip-payout-setup-notifications]
+    branches: [feature/tester-tips-stripe-managed-pricing, feature/admin-tester-tip-emergency-pause, feature/tip-payout-setup-notifications, feature/stripe-connect-standard-managed-pricing, feature/stripe-connect-standard-multicurrency, feature/stripe-connect-standard-local-currency]
   pull_request:
-    branches: [feature/tester-tips-stripe, feature/tester-tips-stripe-managed-pricing, v11, main]
+    branches: [feature/tester-tips-stripe, feature/tester-tips-stripe-managed-pricing, feature/stripe-connect-standard-managed-pricing, feature/stripe-connect-standard-multicurrency, v11, main]
 permissions:
   contents: read
 jobs:
@@ -25,6 +25,52 @@ jobs:
         run: npm run test:tipping-pause
       - name: Tester payout setup notification regressions
         run: node tests/test-tester-tip-payout-setup-notifications.mjs
+      - name: Legacy Express to Standard migration notification regressions
+        run: node tests/test-tester-tip-standard-account-migration.mjs
+      - name: Stripe Standard payout onboarding route regressions
+        run: node tests/test-tester-tip-standard-onboarding-route.mjs
+      - name: Tester tip minimum alignment regressions
+        run: node tests/test-tester-tip-minimum-alignment.mjs
+      - name: Tester tip checkout fee disclosure regressions
+        run: node tests/test-tester-tip-checkout-fee-display.mjs
+      - name: Tester tip supported card-origin pricing groups
+        run: node tests/test-tester-tip-card-origin.mjs
+      - name: Tester tip local currency conversion and minimum margin
+        run: node tests/test-tester-tip-local-currency.mjs
+      - name: Tester tip ECB FX quote freshness and safety
+        run: node tests/test-tester-tip-ecb-fx.mjs
+      - name: Tester tip connected-account settlement currency
+        run: node tests/test-tester-tip-settlement-currency.mjs
+      - name: Tester tip local-currency ledger and platform settlement audit
+        run: node tests/test-tester-tip-local-currency-ledger.mjs
+      - name: Tester tip local-currency fee conversion
+        run: node tests/test-tester-tip-local-currency-fees.mjs
+      - name: Tester tip dispute ledger regressions
+        run: node tests/test-tester-tip-dispute-ledger.mjs
+      - name: Tester tip dispute fee rule configuration regressions
+        run: node tests/test-tester-tip-dispute-fee-rules.mjs
+      - name: Stripe dispute countered-fee eligibility regressions
+        run: node tests/test-tester-tip-dispute-fees.mjs
+      - name: Tester tip refund ledger regressions
+        run: node tests/test-tester-tip-refund-ledger.mjs
+      - name: Tester tip webhook and Stripe FX-fee regressions
+        run: node tests/test-tester-tip-webhook-ordering-and-fees.mjs
+      - name: Tester tip processing allowance configuration regressions
+        run: node tests/test-tester-tip-processing-allowance-rules.mjs
+      - name: Tester tip processing allowance ledger RPC migration
+        run: node tests/test-tester-tip-processing-allowance-ledger.mjs
+      - name: Tester tip processing allowance ledger RPC migration
+        run: node tests/test-tester-tip-processing-allowance-ledger.mjs
+      - name: Block resuming tips with unreconciled completed payments
+        run: node tests/test-tester-tip-unreconciled-pause-guard.mjs
+      - name: Actual Stripe fee snapshot migration regressions
+        run: node tests/test-tester-tip-actual-stripe-fee-breakdown.mjs
+      - name: Admin payment report exposes reconciliation references
+        run: node tests/test-tester-tip-admin-payment-management.mjs
+      - name: Admin historical Stripe evidence lookup regressions
+        run: node tests/test-tester-tip-admin-stripe-evidence.mjs
+      - name: Admin verified pricing rule management regressions
+        run: node tests/test-tester-tip-admin-pricing-rules.mjs
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Production build

@@ -11,8 +11,9 @@ export default function TesterTipsPrompt() {
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
         if (!mounted) return;
-        // Only a fully active card-payments capability means setup is complete.
-        setShow(response.ok && (!data.connected || !data.cardPaymentsActive));
+        // The server's ready flag includes card payments, Stripe Balance Payouts
+        // and the immutable Stripe-managed pricing configuration.
+        setShow(response.ok && (!data.connected || !data.ready));
       })
       .catch(() => {
         if (mounted) setShow(false);

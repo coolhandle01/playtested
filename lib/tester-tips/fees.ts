@@ -1,3 +1,5 @@
+import { MINIMUM_PLATFORM_RETAINED_PENCE } from "@/lib/tester-tips/processing-fee";
+
 export type TesterTipFeeRule = {
   rule_order: number;
   from_pence: number;
@@ -7,9 +9,20 @@ export type TesterTipFeeRule = {
   description: string;
 };
 
-export function calculateTesterTipFeePence(tipAmountPence: number, rules: TesterTipFeeRule[], countrySurchargePence = 0) {
-  if (!Number.isSafeInteger(tipAmountPence) || tipAmountPence < 300 || tipAmountPence > 3000) {
-    throw new Error("Choose a tip between £3 and £30.");
+export function calculateTesterTipFeePence(
+  tipAmountPence: number,
+  rules: TesterTipFeeRule[],
+  countrySurchargePence = 0,
+  limits: { minimumTipAmountPence?: number; maximumTipAmountPence?: number } = {},
+) {
+  const minimumTipAmountPence = limits.minimumTipAmountPence ?? 300;
+  const maximumTipAmountPence = limits.maximumTipAmountPence ?? 3000;
+  if (!Number.isSafeInteger(tipAmountPence) ||
+      !Number.isSafeInteger(minimumTipAmountPence) ||
+      !Number.isSafeInteger(maximumTipAmountPence) ||
+      tipAmountPence < minimumTipAmountPence ||
+      tipAmountPence > maximumTipAmountPence) {
+    throw new Error("Choose a tip within the supported amount range.");
   }
   if (!rules.length) throw new Error("Tester tip fees are not configured.");
   if (!Number.isSafeInteger(countrySurchargePence) || countrySurchargePence < 0) throw new Error("The country fee adjustment is invalid.");
@@ -44,13 +57,16 @@ export function calculateTesterTipFeePence(tipAmountPence: number, rules: Tester
   if (!Number.isSafeInteger(fee) || fee < 0 || fee >= tipAmountPence * 2) {
     throw new Error("The current tester tip fee rules are invalid.");
   }
-  return fee + countrySurchargePence;
+  const finalFee = fee + countrySurchargePence;
+  if (finalFee < MINIMUM_PLATFORM_RETAINED_PENCE) {
+    throw new Error("The Playtested fee must be at least £1.00.");
+  }
+  return finalFee;
 }
 
 export function formatGbpPence(value: number) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(value / 100);
 }
-
 
 /** Add the EUR settlement buffer only for countries that use the euro. */
 const EURO_COUNTRY_CODES = new Set([

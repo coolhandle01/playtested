@@ -31,6 +31,12 @@ async function listOpenCheckouts(admin: ReturnType<typeof createAdminClient>) {
   return Array.isArray(data) ? data : [];
 }
 
+async function listUnreconciledTips(admin: ReturnType<typeof createAdminClient>) {
+  const { data, error } = await admin.rpc("admin_list_unreconciled_tester_tips");
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
 async function reconcileCompletedOrExpiredSession(
   admin: ReturnType<typeof createAdminClient>,
   tipId: string,
@@ -72,13 +78,18 @@ export async function GET() {
     const admin = createAdminClient();
     const state = await loadPauseState(admin);
     try {
-      const sessions = await listOpenCheckouts(admin);
-      return reply(200, { state, openSessions: sessions.length });
+      const [sessions, unreconciledTips] = await Promise.all([
+        listOpenCheckouts(admin), listUnreconciledTips(admin),
+      ]);
+      return reply(200, {
+        state, openSessions: sessions.length, unreconciledTips: unreconciledTips.length,
+      });
     } catch {
       return reply(200, {
         state,
         openSessions: null,
-        warning: "Tipping status loaded, but open Checkout Sessions could not be checked. Keep tipping paused until this can be verified.",
+        unreconciledTips: null,
+        warning: "Tipping status loaded, but open checkouts or completed-tip reconciliation could not be checked. Keep tipping paused until both can be verified.",
       });
     }
   } catch {
@@ -117,6 +128,16 @@ export async function POST(request: Request) {
     // Do not resume while any recorded Checkout Session is still open or its
     // status cannot be verified. Completed payments remain for webhooks to record.
     if (!isPaused) {
+      const unreconciledTips = await listUnreconciledTips(admin);
+      if (unreconciledTips.length > 0) {
+        const state = await loadPauseState(admin);
+        return reply(409, {
+          state,
+          openSessions: null,
+          unreconciledTips: unreconciledTips.length,
+          error: `${unreconciledTips.length} completed tip(s) still need verified Stripe fee and refund reconciliation. Tipping remains paused.`,
+        });
+      }
       const remaining = await listOpenCheckouts(admin);
       let unresolved = 0;
       for (const target of remaining) {
@@ -147,6 +168,20 @@ export async function POST(request: Request) {
           state,
           openSessions: unresolved,
           error: `${unresolved} Checkout Session(s) are still open or could not be verified. Tipping remains paused. Retry checkout expiry before resuming.`,
+        });
+      }
+
+      // Re-check after retrieving Stripe sessions: a session may have completed
+      // since the first query and just been promoted from pending to paid above.
+      // It must not slip through the initial completed-tip reconciliation guard.
+      const newlyUnreconciledTips = await listUnreconciledTips(admin);
+      if (newlyUnreconciledTips.length > 0) {
+        const state = await loadPauseState(admin);
+        return reply(409, {
+          state,
+          openSessions: 0,
+          unreconciledTips: newlyUnreconciledTips.length,
+          error: `${newlyUnreconciledTips.length} completed tip(s) were found while checking Stripe Checkout Sessions and still need fee/refund reconciliation. Tipping remains paused.`,
         });
       }
     }

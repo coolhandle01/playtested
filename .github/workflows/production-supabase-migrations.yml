@@ -1,0 +1,89 @@
+name: Production Supabase migration plan
+
+on:
+  push:
+    branches:
+      - feature/stripe-connect-standard-local-currency
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/config.toml"
+      - ".github/workflows/production-supabase-migrations.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playtested-production-supabase-migrations
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    name: Verify production migration history and pending SQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: qtcmzckdhgahuqqilmzj
+    steps:
+      - name: Check out release candidate
+        uses: actions/checkout@v4
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+
+      - name: Verify deployment credentials are configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SUPABASE_ACCESS_TOKEN}" || { echo "::error::Missing GitHub secret SUPABASE_ACCESS_TOKEN"; exit 1; }
+          test -n "${SUPABASE_DB_PASSWORD}" || { echo "::error::Missing GitHub secret SUPABASE_DB_PASSWORD"; exit 1; }
+
+      - name: Link production project
+        run: supabase link --project-ref "${SUPABASE_PROJECT_ID}"
+
+      - name: Build IPv4 session-pooler connection URL
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import socket
+          from urllib.parse import quote
+
+          project_ref = os.environ["SUPABASE_PROJECT_ID"]
+          region = "eu-west-1"
+          password = os.environ["SUPABASE_DB_PASSWORD"]
+          candidates = [
+              f"aws-0-{region}.pooler.supabase.com",
+              f"aws-{region}.pooler.supabase.com",
+          ]
+          pooler_host = None
+          for candidate in candidates:
+              try:
+                  socket.getaddrinfo(candidate, 5432)
+                  pooler_host = candidate
+                  break
+              except OSError:
+                  continue
+          if pooler_host is None:
+              raise RuntimeError(
+                  "Could not resolve the Supabase session-pooler hostname for the production region."
+              )
+
+          encoded_password = quote(password, safe="")
+          db_url = (
+              f"postgresql://postgres.{project_ref}:{encoded_password}"
+              f"@{pooler_host}:5432/postgres"
+          )
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"SUPABASE_DB_URL={db_url}\n")
+          print(f"Using IPv4 session pooler host: {pooler_host}")
+          PY
+
+      - name: Compare local and production migration history
+        run: supabase migration list --db-url "$SUPABASE_DB_URL"
+
+      - name: Preview pending production migrations without applying them
+        run: supabase db push --dry-run --db-url "$SUPABASE_DB_URL"

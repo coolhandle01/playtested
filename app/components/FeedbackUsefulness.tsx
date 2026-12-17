@@ -17,7 +17,7 @@ type UsefulnessRequest = {
   initialRating: FeedbackUsefulnessValue;
   onRatingChange?: (testId: string, value: FeedbackUsefulnessValue) => void;
 };
-type TipStatus = { status:string; tip_amount_pence:number; paid_at:string|null };
+type TipStatus = { status:string; tip_amount_pence:number; currency?:string; paid_at:string|null };
 type UsefulnessState = {
   request: UsefulnessRequest;
   value: Usefulness | null;
@@ -25,8 +25,12 @@ type UsefulnessState = {
   error: string;
 };
 
-const gbpFormatter = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-const formatGbp = (amountPence: number) => gbpFormatter.format(amountPence / 100);
+const formatMoney = (amountMinor: number, currency: string) => new Intl.NumberFormat("en-GB", {
+  style: "currency",
+  currency: currency.toUpperCase(),
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+}).format(amountMinor / 100);
 
 export default function FeedbackUsefulness({ testId, onRatingChange, initialRating = null, prefetched = false }: {
   testId: string;
@@ -51,8 +55,15 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
   const [notice, setNotice] = useState("");
   const [tipOpen, setTipOpen] = useState(false);
   const [tipAmount, setTipAmount] = useState("10.00");
+  const [tipCurrency, setTipCurrency] = useState("gbp");
+  const [tipCurrencyLoading, setTipCurrencyLoading] = useState(false);
+  const [tipCurrencyReady, setTipCurrencyReady] = useState(false);
+  const [tipMinimumAmountPence, setTipMinimumAmountPence] = useState(500);
+  const [tipMaximumAmountPence, setTipMaximumAmountPence] = useState(3000);
+  const [tipPresetAmountsPence, setTipPresetAmountsPence] = useState([500, 1000, 1500]);
+  const [cardCountryEstimate, setCardCountryEstimate] = useState("GB");
   const [customTipSelected, setCustomTipSelected] = useState(false);
-  const [tipQuote, setTipQuote] = useState<{tipAmountPence:number;platformFeePence:number;totalAmountPence:number|null;processingFeePolicy?:string;processingFeeAllowancePence?:number|null;feeVerificationPending?:boolean}|null>(null);
+  const [tipQuote, setTipQuote] = useState<{tipAmountPence:number;platformFeePence:number;processingFeeAllowancePence:number|null;applicationFeeAmountPence?:number;totalAmountPence:number|null;currency?:string;processingFeePolicy?:string;feeVerificationPending?:boolean}|null>(null);
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(null);
   const privateSandboxAllowed = testId === "c34faacc-5877-4ec6-93b4-b0ff67b62e80" && authenticatedUserId === "1281af8d-0681-4f06-8cfa-9b045b39e883";
   const [privateSandboxMode, setPrivateSandboxMode] = useState(false);
@@ -99,33 +110,93 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
     return()=>{active=false;window.clearInterval(timer);};
   },[testId,tipStatus?.status]);
 
+  useEffect(() => {
+    let active = true;
+    if (!tipOpen) return () => { active = false; };
+    if (privateSandboxMode) {
+      return () => { active = false; };
+    }
+    const params = new URLSearchParams({
+      testId,
+      cardCountry: cardCountryEstimate,
+      currencyOnly: "1",
+    });
+    void fetch("/api/tester-tips/quote?" + params.toString(), { cache: "no-store" })
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || typeof data.currency !== "string" ||
+            !Number.isSafeInteger(data.minimumTipAmountPence) ||
+            !Number.isSafeInteger(data.maximumTipAmountPence) ||
+            !Array.isArray(data.presetTipAmountsPence) ||
+            data.presetTipAmountsPence.length !== 3 ||
+            data.presetTipAmountsPence.some((amount: unknown) => !Number.isSafeInteger(amount) || Number(amount) <= 0) ||
+            data.minimumTipAmountPence <= 0 ||
+            data.maximumTipAmountPence < data.minimumTipAmountPence) {
+          throw new Error(data.error || "The tester's payout currency could not be verified.");
+        }
+        if (!active) return;
+        setTipCurrency(data.currency.toLowerCase());
+        setTipMinimumAmountPence(data.minimumTipAmountPence);
+        setTipMaximumAmountPence(data.maximumTipAmountPence);
+        setTipPresetAmountsPence(data.presetTipAmountsPence);
+        if (!customTipSelected) setTipAmount((data.presetTipAmountsPence[1] / 100).toFixed(2));
+        setTipCurrencyReady(true);
+      })
+      .catch(cause => {
+        if (!active) return;
+        setTipCurrencyReady(false);
+        setTipError(cause instanceof Error ? cause.message : "The tester's payout currency could not be verified.");
+      })
+      .finally(() => {
+        if (active) setTipCurrencyLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [tipOpen, privateSandboxMode, testId, cardCountryEstimate, customTipSelected]);
+
   async function loadTipQuote() {
     const parsed = Number(tipAmount);
     const pence = Math.round(parsed * 100);
-    if (!Number.isFinite(parsed) || !Number.isSafeInteger(pence) || pence < 300 || pence > 3000 || Math.abs(parsed * 100 - pence) > 0.000001) {
-      setTipError("Enter a tip between £3.00 and £30.00.");
+    const minimum = privateSandboxMode ? 500 : tipMinimumAmountPence;
+    const maximum = privateSandboxMode ? 3000 : tipMaximumAmountPence;
+    if (!privateSandboxMode && !tipCurrencyReady) {
+      setTipError("The tester's payout currency could not be verified. No payment has been started.");
+      return;
+    }
+    if (!Number.isFinite(parsed) || !Number.isSafeInteger(pence) || pence < minimum || pence > maximum || Math.abs(parsed * 100 - pence) > 0.000001) {
+      setTipError("Enter a tip between " + formatMoney(minimum, tipCurrency) + " and " + formatMoney(maximum, tipCurrency) + ".");
       return;
     }
     setTipQuoteBusy(true); setTipError(""); setTipQuote(null);
     try {
       if (privateSandboxMode) {
-        // This is a display-only preview. Keep it independent of the preview
-        // service so the admin can inspect the breakdown without a second login.
-        // Payment remains blocked until a verified processing allowance exists.
-        const platformFeePence =
-          pence <= 1000 ? 150 :
-          pence <= 1500 ? 150 + Math.round((pence - 1000) * 0.20) :
-          pence <= 2500 ? 250 + Math.round((pence - 1500) * 0.05) :
-          300 + Math.round((pence - 2500) * 0.10);
+        const { data: authData, error: authError } = await createClient().auth.getSession();
+        const token = authData.session?.access_token;
+        if (authError || !token) throw new Error("Your live Playtested session could not be verified. Please sign in again.");
+        const response = await fetch("https://playtested-preview.onrender.com/api/tester-tips/sandbox/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ tipAmountPence: pence, quoteOnly: true }),
+        });
+        const data = await response.json().catch(() => ({}));
+        const breakdown = data?.breakdown;
+        if (!response.ok || data?.sandbox !== true || !breakdown ||
+            !Number.isSafeInteger(breakdown.tipAmountPence) ||
+            !Number.isSafeInteger(breakdown.platformFeePence) ||
+            (breakdown.processingFeeAllowancePence !== null && !Number.isSafeInteger(breakdown.processingFeeAllowancePence)) ||
+            (breakdown.totalAmountPence !== null && !Number.isSafeInteger(breakdown.totalAmountPence))) {
+          throw new Error(data.error || "Unable to calculate the private sandbox quote.");
+        }
         setTipQuote({
-          tipAmountPence: pence,
-          platformFeePence,
-          processingFeeAllowancePence: null,
-          totalAmountPence: null,
-          feeVerificationPending: true,
+          currency: "gbp",
+          tipAmountPence: breakdown.tipAmountPence,
+          platformFeePence: breakdown.platformFeePence,
+          processingFeeAllowancePence: breakdown.processingFeeAllowancePence,
+          totalAmountPence: breakdown.totalAmountPence,
+          feeVerificationPending: data.feeVerificationPending === true,
         });
       } else {
-        const response = await fetch("/api/tester-tips/quote?tipAmountPence=" + pence + "&testId=" + encodeURIComponent(testId), { cache: "no-store" });
+        const response = await fetch("/api/tester-tips/quote?tipAmountPence=" + pence + "&testId=" + encodeURIComponent(testId) + "&cardCountry=" + encodeURIComponent(cardCountryEstimate), { cache: "no-store" });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "Unable to calculate the fee.");
         setTipQuote(data);
@@ -153,7 +224,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
       } else {
         response = await fetch("/api/tester-tips/checkout", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ testId, tipAmountPence: amountPence, returnUrl: window.location.pathname + window.location.search + window.location.hash }),
+          body: JSON.stringify({ testId, tipAmountPence: amountPence, cardCountryEstimate, returnUrl: window.location.pathname + window.location.search + window.location.hash }),
         });
       }
       const data = await response.json().catch(() => ({}));
@@ -316,7 +387,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
         tipStatusError ? <p role="alert" className="mt-4 text-xs text-amber-200">{tipStatusError}</p> :
         tipStatus?.paid_at ? (
           <div className="mt-4 rounded-lg border border-[#77f29b]/25 bg-[#77f29b]/[0.045] p-4">
-            <p className="text-base font-bold text-[#aef8c2]">{formatGbp(tipStatus.tip_amount_pence)} Tip sent!</p>
+            <p className="text-base font-bold text-[#aef8c2]">{formatMoney(tipStatus.tip_amount_pence, tipStatus.currency ?? "gbp")} Tip sent!</p>
             <p className="mt-2 text-sm leading-6 text-zinc-200">Thank you for recognising this tester&apos;s contribution.</p>
             <p className="mt-1 text-sm leading-6 text-zinc-400">Your support rewards useful feedback, helps great testers stay engaged and makes the Playtested community stronger.</p>
             <p className="mt-2 text-xs text-zinc-500">Payment completed{tipStatus.paid_at ? " · " + new Date(tipStatus.paid_at).toLocaleString() : ""}.{tipStatus.status === "refunded" ? " This tip was later refunded." : tipStatus.status === "partially_refunded" ? " This tip was partially refunded." : tipStatus.status === "disputed" ? " This payment is under dispute." : ""}</p>
@@ -336,11 +407,11 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
               <p className="mt-1 text-xs leading-5 text-zinc-500">Completely optional. Your tester stays anonymous and receives the full tip.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => { setPrivateSandboxMode(false); setTipAmount("10.00"); setCustomTipSelected(false); setTipOpen(true); setTipQuote(null); setTipError(""); }}
+              <button type="button" onClick={() => { setPrivateSandboxMode(false); setTipCurrencyReady(false); setTipCurrencyLoading(true); setTipAmount("10.00"); setCustomTipSelected(false); setTipOpen(true); setTipQuote(null); setTipError(""); }}
                 className="rounded-lg border border-[#77f29b]/30 bg-[#77f29b]/10 px-3 py-2 text-xs font-semibold text-[#aef8c2] transition hover:bg-[#77f29b]/15">
                 Send a tip
               </button>
-              {privateSandboxAllowed && <button type="button" onClick={() => { setPrivateSandboxMode(true); setTipAmount("10.00"); setCustomTipSelected(false); setTipOpen(true); setTipQuote(null); setTipError(""); }}
+              {privateSandboxAllowed && <button type="button" onClick={() => { setPrivateSandboxMode(true); setTipCurrency("gbp"); setTipMinimumAmountPence(500); setTipCurrencyReady(true); setTipCurrencyLoading(false); setTipPresetAmountsPence([500, 1000, 1500]); setTipAmount("10.00"); setCustomTipSelected(false); setTipOpen(true); setTipQuote(null); setTipError(""); }}
                 className="rounded-lg border border-amber-300/35 bg-amber-300/10 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-300/15">
                 Private sandbox checkout
               </button>}
@@ -360,7 +431,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
                 {privateSandboxMode ? (
                   <p className="mt-2 text-xs leading-5 text-zinc-400">Private Stripe test-mode checkout. The processing amount is an estimate only. No live payment will be taken.</p>
                 ) : (
-                  <p className="mt-2 text-xs leading-5 text-zinc-400">You pay the tester tip plus the Playtested fee. Playtested covers Stripe processing costs, so no extra processing charge is added.</p>
+                  <p className="mt-2 text-xs leading-5 text-zinc-400">The Playtested fee is calculated in the tester&apos;s payout currency and is designed to retain at least £1.00 equivalent after processing costs. Your checkout also includes estimated Stripe processing and currency-conversion costs. The tester receives the full tip; any unused allowance is returned to you.</p>
                 )}
               </div>
               <button type="button" onClick={() => setTipOpen(false)} disabled={tipCheckoutBusy} aria-label="Close tip dialog" title="Close" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-zinc-400 transition hover:border-white/20 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-50">
@@ -369,49 +440,70 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
                 </svg>
               </button>
             </div>
+            {!privateSandboxMode && (
+              <div className="mt-4">
+                <label htmlFor={"tip-card-country-" + testId} className="block text-xs font-semibold text-zinc-300">
+                  Region where your payment card was issued
+                </label>
+                <select
+                  id={"tip-card-country-" + testId}
+                  value={cardCountryEstimate}
+                  onChange={(event) => { setCardCountryEstimate(event.target.value); setTipCurrencyReady(false); setTipCurrencyLoading(true); setCustomTipSelected(false); setTipQuote(null); setTipError(""); }}
+                  disabled={tipCheckoutBusy}
+                  className="mt-2 h-11 w-full rounded-lg border border-white/15 bg-[#090b0a] px-3 text-sm text-white outline-none focus:border-[#77f29b] disabled:opacity-50"
+                >
+                  <option value="GB">United Kingdom</option>
+                  <option value="FR">EEA / Europe</option>
+                  <option value="US">United States</option>
+                  <option value="CA">Canada</option>
+                </select>
+                <p className="mt-1 text-xs leading-5 text-zinc-500">This estimates the card fee only. Stripe confirms the actual card country after payment.</p>
+              </div>
+            )}
             <p className="mt-5 text-xs font-semibold text-zinc-300">Choose a tip amount</p>
             <div className="mt-2 grid grid-cols-4 gap-2">
-              {[5, 10, 15].map((amount) => (
-                <button key={amount} type="button" aria-pressed={!customTipSelected && Number(tipAmount) === amount}
-                  onClick={() => { setTipAmount(amount.toFixed(2)); setCustomTipSelected(false); setTipQuote(null); setTipError(""); }}
-                  className={"rounded-lg border px-2 py-3 text-sm font-semibold transition " + (!customTipSelected && Number(tipAmount) === amount ? "border-[#77f29b] bg-[#77f29b]/10 text-[#aef8c2]" : "border-white/15 text-zinc-300 hover:border-[#77f29b]/50")}>
-                  {formatGbp(amount * 100).replace(/\.00$/, "")}
+              {tipPresetAmountsPence.map((amountMinor) => (
+                <button key={amountMinor} type="button" disabled={!privateSandboxMode && (!tipCurrencyReady || tipCurrencyLoading)}
+                  aria-pressed={!customTipSelected && Number(tipAmount) === amountMinor / 100}
+                  onClick={() => { setTipAmount((amountMinor / 100).toFixed(2)); setCustomTipSelected(false); setTipQuote(null); setTipError(""); }}
+                  className={"rounded-lg border px-2 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 " + (!customTipSelected && Number(tipAmount) === amountMinor / 100 ? "border-[#77f29b] bg-[#77f29b]/10 text-[#aef8c2]" : "border-white/15 text-zinc-300 hover:border-[#77f29b]/50")}>
+                  {formatMoney(amountMinor, tipCurrency).replace(/\.00$/, "")}
                 </button>
               ))}
-              <button type="button" aria-pressed={customTipSelected}
+              <button type="button" aria-pressed={customTipSelected} disabled={!privateSandboxMode && (!tipCurrencyReady || tipCurrencyLoading)}
                 onClick={() => { setCustomTipSelected(true); setTipQuote(null); setTipError(""); }}
-                className={"rounded-lg border px-2 py-3 text-xs font-semibold transition " + (customTipSelected ? "border-[#77f29b] bg-[#77f29b]/10 text-[#aef8c2]" : "border-white/15 text-zinc-300 hover:border-[#77f29b]/50")}>
+                className={"rounded-lg border px-2 py-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 " + (customTipSelected ? "border-[#77f29b] bg-[#77f29b]/10 text-[#aef8c2]" : "border-white/15 text-zinc-300 hover:border-[#77f29b]/50")}>
                 Custom tip
               </button>
             </div>
             {customTipSelected && (
               <>
-                <label className="mt-3 block text-xs font-semibold text-zinc-300" htmlFor={"tip-amount-" + testId}>Custom amount ({formatGbp(300)}–{formatGbp(3000)})</label>
+                <label className="mt-3 block text-xs font-semibold text-zinc-300" htmlFor={"tip-amount-" + testId}>Custom amount ({formatMoney(privateSandboxMode ? 300 : tipMinimumAmountPence, tipCurrency)}–{formatMoney(privateSandboxMode ? 3000 : tipMaximumAmountPence, tipCurrency)})</label>
                 <div className="mt-2 flex h-11 min-w-0 items-center gap-2 rounded-lg border border-white/15 bg-[#090b0a] px-3 transition focus-within:border-[#77f29b] focus-within:ring-1 focus-within:ring-[#77f29b]/30">
-                  <span aria-hidden="true" className="shrink-0 text-sm tabular-nums text-zinc-400">{"\u00A3"}</span>
-                  <input id={"tip-amount-" + testId} type="number" min="3" max="30" step="0.01" value={tipAmount}
+                  <span className="shrink-0 text-sm tabular-nums text-zinc-400" aria-label={"Amount in " + tipCurrency.toUpperCase()}>{tipCurrency.toUpperCase()}</span>
+                  <input id={"tip-amount-" + testId} type="number" min={(privateSandboxMode ? 300 : tipMinimumAmountPence) / 100} max={(privateSandboxMode ? 3000 : tipMaximumAmountPence) / 100} step="0.01" value={tipAmount} disabled={!privateSandboxMode && !tipCurrencyReady}
                     onChange={(event) => { setTipAmount(event.target.value); setTipQuote(null); setTipError(""); }}
                     className="h-full min-w-0 flex-1 bg-transparent text-right text-sm tabular-nums text-white outline-none" />
                 </div>
               </>
             )}
-            <button type="button" onClick={() => void loadTipQuote()} disabled={tipQuoteBusy || tipCheckoutBusy}
+            <button type="button" onClick={() => void loadTipQuote()} disabled={tipQuoteBusy || tipCheckoutBusy || tipCurrencyLoading || (!privateSandboxMode && !tipCurrencyReady)}
               className="mt-3 w-full rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-50">
-              {tipQuoteBusy ? "Calculating..." : "Calculate total"}
+              {tipCurrencyLoading ? "Checking currency..." : tipQuoteBusy ? "Calculating..." : "Calculate total"}
             </button>
             {tipQuote && (
               <div className="mt-4 space-y-2 rounded-lg border border-white/10 bg-[#090b0a] p-4 text-sm">
-                <div className="flex justify-between gap-3 text-zinc-300"><span>Tester receives</span><span className="shrink-0 tabular-nums">{formatGbp(tipQuote.tipAmountPence)}</span></div>
-                <div className="flex justify-between gap-3 text-zinc-400"><span>Playtested fee</span><span className="shrink-0 tabular-nums">{formatGbp(tipQuote.platformFeePence)}</span></div>
-                {privateSandboxMode && <div className="flex justify-between gap-3 text-zinc-400"><span>Estimated Stripe processing fee</span><span className="shrink-0 tabular-nums">{tipQuote.processingFeeAllowancePence == null ? "Awaiting verification" : formatGbp(tipQuote.processingFeeAllowancePence)}</span></div>}
-                <div className="flex justify-between gap-3 border-t border-white/10 pt-2 font-bold text-white"><span>Total you pay</span><span className="shrink-0 tabular-nums">{tipQuote.totalAmountPence == null ? "Awaiting verification" : formatGbp(tipQuote.totalAmountPence)}</span></div>
-                {privateSandboxMode ? <p className="border-t border-white/10 pt-2 text-xs leading-5 text-amber-200">{tipQuote.feeVerificationPending ? "Stripe processing rates are still awaiting verification. This is a quote preview only. Payment is disabled until the fee allowance is confirmed." : "Sandbox estimate only. Stripe's final processing charge may differ."}</p> : <p className="border-t border-white/10 pt-2 text-xs leading-5 text-[#aef8c2]">{tipQuote.processingFeePolicy}</p>}
+                <div className="flex justify-between gap-3 text-zinc-300"><span>Tester receives</span><span className="shrink-0 tabular-nums">{formatMoney(tipQuote.tipAmountPence, tipQuote.currency ?? tipCurrency)}</span></div>
+                <div className="flex justify-between gap-3 text-zinc-400"><span>Playtested fee</span><span className="shrink-0 tabular-nums">{formatMoney(tipQuote.platformFeePence, tipQuote.currency ?? tipCurrency)}</span></div>
+                <div className="flex justify-between gap-3 text-zinc-400"><span>Estimated Stripe processing and FX</span><span className="shrink-0 tabular-nums">{tipQuote.processingFeeAllowancePence == null ? "Awaiting verification" : formatMoney(tipQuote.processingFeeAllowancePence, tipQuote.currency ?? tipCurrency)}</span></div>
+                <div className="flex justify-between gap-3 border-t border-white/10 pt-2 font-bold text-white"><span>Total you pay</span><span className="shrink-0 tabular-nums">{tipQuote.totalAmountPence == null ? "Awaiting verification" : formatMoney(tipQuote.totalAmountPence, tipQuote.currency ?? tipCurrency)}</span></div>
+                {privateSandboxMode ? <p className="border-t border-white/10 pt-2 text-xs leading-5 text-amber-200">{tipQuote.feeVerificationPending ? "Stripe processing rates are still awaiting verification. This is a quote preview only. Payment is disabled until the fee allowance is confirmed." : "Sandbox estimate only. Stripe's final processing charge may differ."}</p> : <p className="border-t border-white/10 pt-2 text-xs leading-5 text-zinc-400">This estimate uses the tester payout country and your selected card region for the processing-fee estimate. Stripe confirms the actual card-issuing country, processing fee and conversion charges after payment. The tester receives the full tip, unused allowance is returned to you, and Playtested targets a retained margin of at least £1 equivalent per successful tip.</p>}
               </div>
             )}
             {tipError && <p role="alert" className="mt-3 text-xs text-red-300">{tipError}</p>}
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" onClick={() => setTipOpen(false)} disabled={tipCheckoutBusy} className="rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-zinc-300 hover:bg-white/5 disabled:opacity-50">Cancel</button>
-              <button type="button" onClick={() => void startTipCheckout()} disabled={!tipQuote || (privateSandboxMode && Boolean(tipQuote.feeVerificationPending)) || tipCheckoutBusy}
+              <button type="button" onClick={() => void startTipCheckout()} disabled={!tipQuote || (!privateSandboxMode && !tipCurrencyReady) || (privateSandboxMode && Boolean(tipQuote.feeVerificationPending)) || tipCheckoutBusy}
                 className="rounded-lg bg-[#77f29b] px-4 py-2.5 text-sm font-bold text-[#071009] hover:bg-[#8af6a8] disabled:cursor-not-allowed disabled:opacity-40">
                 {tipCheckoutBusy ? "Opening checkout..." : "Continue to secure checkout"}
               </button>

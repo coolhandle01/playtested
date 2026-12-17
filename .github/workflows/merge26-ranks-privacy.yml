@@ -3,7 +3,7 @@ on:
   push:
     branches: [feature/merge-26]
   pull_request:
-    branches: [v11]
+    branches: [v11, feature/stripe-connect-standard-managed-pricing, feature/stripe-connect-standard-multicurrency, feature/stripe-connect-standard-local-currency]
   workflow_dispatch:
 permissions:
   contents: read

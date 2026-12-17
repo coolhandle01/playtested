@@ -20,6 +20,7 @@ export default function AdminTesterTippingControl() {
   const [state, setState] = useState<PauseState | null>(null);
   const [expiry, setExpiry] = useState<ExpirySummary | null>(null);
   const [openSessions, setOpenSessions] = useState<number | null>(null);
+  const [unreconciledTips, setUnreconciledTips] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
   const [loading, setLoading] = useState(true);
@@ -37,6 +38,7 @@ export default function AdminTesterTippingControl() {
         if (!active) return;
         setState(result.state);
         setOpenSessions(typeof result.openSessions === "number" ? result.openSessions : null);
+        setUnreconciledTips(typeof result.unreconciledTips === "number" ? result.unreconciledTips : null);
         setWarning(typeof result.warning === "string" ? result.warning : "");
       })
       .catch((cause: unknown) => {
@@ -82,6 +84,9 @@ export default function AdminTesterTippingControl() {
       if (typeof result.openSessions === "number" || result.openSessions === null) {
         setOpenSessions(result.openSessions);
       }
+      if (typeof result.unreconciledTips === "number" || result.unreconciledTips === null) {
+        setUnreconciledTips(result.unreconciledTips);
+      }
       setExpiry(result.expiry ?? null);
       setWarning(typeof result.warning === "string" ? result.warning : "");
       if (!response.ok || !result.state) throw new Error(result.error || "Tipping state could not be changed.");
@@ -115,13 +120,13 @@ export default function AdminTesterTippingControl() {
         <button
           type="button"
           onClick={togglePause}
-          disabled={loading || saving || !state}
+          disabled={loading || saving || !state || (state.is_paused && openSessions === 0 && unreconciledTips !== 0)}
           className={`min-h-12 rounded-lg px-5 py-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${state?.is_paused ? "bg-emerald-400 text-black hover:bg-emerald-300" : "border border-red-400/60 bg-red-500/15 text-red-200 hover:bg-red-500/25"}`}
         >
           {saving
             ? "Updating…"
             : state?.is_paused
-              ? openSessions === 0 ? "RESUME TIPPING" : "RETRY CHECKOUT EXPIRY"
+              ? openSessions !== 0 ? "RETRY CHECKOUT EXPIRY" : unreconciledTips === 0 ? "RESUME TIPPING" : "RECONCILIATION REQUIRED"
               : "PAUSE ALL TIPPING"}
         </button>
       </div>
@@ -138,6 +143,16 @@ export default function AdminTesterTippingControl() {
       {state?.is_paused && openSessions !== null && openSessions > 0 && (
         <p className="mt-2 text-xs text-amber-200">
           {openSessions} Checkout Session(s) still need to be expired or verified before tipping can resume.
+        </p>
+      )}
+      {state?.is_paused && unreconciledTips !== null && unreconciledTips > 0 && (
+        <p className="mt-2 text-xs text-amber-200">
+          {unreconciledTips} completed tip(s) still need verified Stripe fee and refund reconciliation. Tipping cannot resume until these records are resolved.
+        </p>
+      )}
+      {state?.is_paused && unreconciledTips === null && openSessions === 0 && (
+        <p className="mt-2 text-xs text-amber-200">
+          Completed-payment reconciliation could not be verified. Tipping remains blocked until the payment records can be checked.
         </p>
       )}
       {state?.changed_at && (

@@ -93,6 +93,14 @@ try {
   );
   assert.deepEqual(audit.rows.map(row => row.is_paused), [true, false]);
 
+  const adminControl = await readFile(
+    new URL("../app/components/AdminTesterTippingControl.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(adminControl, /unreconciledTips/);
+  assert.match(adminControl, /RECONCILIATION REQUIRED/);
+  assert.match(adminControl, /Tipping cannot resume until these records are resolved/);
+
   const checkoutRoute = await readFile(
     new URL("../app/api/tester-tips/checkout/route.ts", import.meta.url),
     "utf8",

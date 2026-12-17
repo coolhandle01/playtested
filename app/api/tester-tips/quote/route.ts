@@ -1,7 +1,19 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase-server";
-import { createAdminClient, stripeV2Get } from "@/lib/tester-tips/server";
-import { calculateTesterTipFeePence, testerTipCountrySurchargePence } from "@/lib/tester-tips/fees";
+import { createAdminClient, stripeV1Get, stripeV2Get } from "@/lib/tester-tips/server";
+import type { TesterTipFeeRule } from "@/lib/tester-tips/fees";
+import { calculateLocalCurrencyTesterTipPricing } from "@/lib/tester-tips/pricing";
+import {
+  getTesterTipCardOriginPricingGroup,
+  TESTER_TIP_CARD_COUNTRY_ESTIMATES,
+  type TesterTipCardCountryEstimate,
+} from "@/lib/tester-tips/card-origin";
+import { sendTesterPayoutSetupEmail } from "@/lib/tester-tips/payout-setup-email.mjs";
+import { testerTipNotificationsEnabled } from "@/lib/tester-tips/notifications-enabled.mjs";
+import { loadTesterTipSettlementCurrency } from "@/lib/tester-tips/settlement-currency";
+import { formatMinorAmount, getTesterTipChargeCurrency } from "@/lib/tester-tips/currency.mjs";
+import { getMinimumRetainedMarginQuote } from "@/lib/tester-tips/ecb-fx";
+import { getLocalTipAmountBounds } from "@/lib/tester-tips/local-currency-fees";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -9,34 +21,230 @@ export async function GET(request: Request) {
   if (error || !user) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
 
   const params = new URL(request.url).searchParams;
-  const amount = params.get("tipAmountPence") ?? "";
+  const amount = params.get("tipAmountPence");
+  const currencyOnly = params.get("currencyOnly") === "1";
   const testId = params.get("testId") ?? "";
+  const cardCountry = params.get("cardCountry")?.trim().toUpperCase() ?? "";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(testId)) return NextResponse.json({ error: "Invalid feedback reference." }, { status: 400 });
-  if (!/^\d+$/.test(amount)) return NextResponse.json({ error: "Enter a valid tip amount." }, { status: 400 });
-  const tipAmountPence = Number(amount);
+  if (!currencyOnly && (amount === null || !/^\d+$/.test(amount))) return NextResponse.json({ error: "Enter a valid tip amount." }, { status: 400 });
+  const tipAmountPence = amount === null ? null : Number(amount);
+  if (tipAmountPence !== null && (!Number.isSafeInteger(tipAmountPence) || tipAmountPence <= 0)) {
+    return NextResponse.json({ error: "Enter a valid tip amount." }, { status: 400 });
+  }
+  if (!TESTER_TIP_CARD_COUNTRY_ESTIMATES.includes(cardCountry as TesterTipCardCountryEstimate)) {
+    return NextResponse.json({ error: "Choose the country where your payment card was issued." }, { status: 400 });
+  }
   try {
     const admin = createAdminClient();
-    const { data: test, error: testError } = await admin.from("community_game_tests").select("tester_id").eq("id", testId).maybeSingle();
-    if (testError || !test) throw new Error("Feedback was not found.");
+    const { data: profile, error: profileError } = await admin
+      .from("profiles").select("roles").eq("id", user.id).maybeSingle();
+    if (profileError || !profile?.roles?.includes("developer")) {
+      return NextResponse.json({ error: "Developer access is required to calculate a tip." }, { status: 403 });
+    }
+
+    const { data: test, error: testError } = await admin.from("community_game_tests")
+      .select("id,playtest_id,tester_id,status,review_outcome,replacement_at,feedback_usefulness")
+      .eq("id", testId).maybeSingle();
+    if (testError || !test) return NextResponse.json({ error: "Feedback was not found." }, { status: 404 });
+    const { data: campaign, error: campaignError } = await admin.from("community_playtests")
+      .select("developer_id,title").eq("id", test.playtest_id).maybeSingle();
+    if (campaignError || !campaign || campaign.developer_id !== user.id || test.tester_id === user.id) {
+      return NextResponse.json({ error: "Only the developer who owns this playtest can calculate its tip." }, { status: 403 });
+    }
+    if (test.status !== "reviewed" || test.review_outcome !== "accepted" ||
+        test.replacement_at !== null || test.feedback_usefulness !== "useful") {
+      return NextResponse.json({ error: "Tips are available only for accepted feedback marked Useful." }, { status: 409 });
+    }
+
     const { data: payoutRows, error: payoutError } = await admin.rpc("tester_tip_get_merchant_account", { p_tester_id: test.tester_id });
     if (payoutError) throw payoutError;
     const accountId = payoutRows?.[0]?.merchant_stripe_account_id as string | undefined;
-    if (!accountId) throw new Error("The tester must finish Stripe payout setup before a tip can be quoted.");
-    const stripeAccount = await stripeV2Get(`core/accounts/${encodeURIComponent(accountId)}`, ["identity"]);
+    if (!accountId) {
+      const { data: legacyRows, error: legacyError } = await admin.rpc("tester_tip_has_legacy_express_account", {
+        p_tester_id: test.tester_id,
+      });
+      if (legacyError) throw legacyError;
+      const hasLegacyExpressAccount = legacyRows === true || legacyRows?.[0]?.has_legacy_express_account === true;
+      if (testerTipNotificationsEnabled() && !currencyOnly) {
+        const notificationRpc = hasLegacyExpressAccount
+          ? "notify_tester_tip_standard_account_required"
+          : "notify_tester_tip_payout_setup_required";
+        const { error: notificationError } = await admin.rpc(notificationRpc, {
+          p_test_id: test.id, p_developer_id: user.id, p_tip_amount_pence: tipAmountPence,
+        });
+        if (notificationError) throw notificationError;
+        await sendTesterPayoutSetupEmail({
+          admin, testerId: test.tester_id, testId: test.id, gameTitle: campaign.title,
+          hasLegacyAccount: hasLegacyExpressAccount,
+        });
+      }
+      return NextResponse.json({
+        error: hasLegacyExpressAccount
+          ? "This tester must set up a new Stripe payout account before they can receive tips. No payment has been started or charged."
+          : "This tester needs to set up Stripe payouts before they can receive tips. No payment has been started or charged.",
+        code: hasLegacyExpressAccount ? "TESTER_STANDARD_PAYOUT_SETUP_REQUIRED" : "TESTER_PAYOUT_SETUP_REQUIRED",
+      }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
+    const stripeAccount = await stripeV2Get(`core/accounts/${encodeURIComponent(accountId)}`, [
+      "configuration.merchant", "requirements", "identity", "defaults",
+    ]);
+    const cardPaymentsStatus = stripeAccount.configuration?.merchant?.capabilities?.card_payments?.status;
+    const connectedDefaults = stripeAccount.defaults as Record<string, unknown> | undefined;
+    const connectedResponsibilities = connectedDefaults?.responsibilities as Record<string, unknown> | undefined;
+    const feesCollector = connectedResponsibilities?.fees_collector;
+    const lossesCollector = connectedResponsibilities?.losses_collector;
+    const dashboard = stripeAccount.dashboard;
+    if (feesCollector !== "stripe" || lossesCollector !== "stripe" || dashboard !== "full") {
+      return NextResponse.json({
+        error: "This tester's Stripe account is not configured for Stripe-managed pricing and Stripe-covered negative balances. No payment has been started or charged.",
+        code: "TESTER_STRIPE_PRICING_CONFIGURATION_REQUIRED",
+      }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
+    // Merchant accounts use direct charges. Stripe's v2 readiness check is
+    // configuration.merchant.capabilities.card_payments.status.
+    if (cardPaymentsStatus !== "active") {
+      if (testerTipNotificationsEnabled() && !currencyOnly) {
+        const { error: notificationError } = await admin.rpc("notify_tester_tip_standard_account_required", {
+          p_test_id: test.id, p_developer_id: user.id, p_tip_amount_pence: tipAmountPence,
+        });
+        if (notificationError) throw notificationError;
+        await sendTesterPayoutSetupEmail({
+          admin, testerId: test.tester_id, testId: test.id, gameTitle: campaign.title,
+          hasLegacyAccount: false,
+        });
+      }
+      return NextResponse.json({
+        error: "This tester's Stripe merchant account is not yet authorised to accept direct card payments. They must complete Stripe setup before a tip can be sent. No payment has been started or charged.",
+        code: "TESTER_STANDARD_PAYOUT_SETUP_REQUIRED",
+      }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
+    const payoutsStatus = stripeAccount.configuration?.merchant?.capabilities?.stripe_balance?.payouts?.status;
+    if (payoutsStatus !== "active") {
+      if (testerTipNotificationsEnabled() && !currencyOnly) {
+        const { error: notificationError } = await admin.rpc("notify_tester_tip_standard_account_required", {
+          p_test_id: test.id, p_developer_id: user.id, p_tip_amount_pence: tipAmountPence,
+        });
+        if (notificationError) throw notificationError;
+        await sendTesterPayoutSetupEmail({
+          admin, testerId: test.tester_id, testId: test.id, gameTitle: campaign.title,
+          hasLegacyAccount: false,
+        });
+      }
+      return NextResponse.json({
+        error: "Stripe has not yet enabled bank payouts for this tester account. They must complete Stripe verification before a tip can be sent. No payment has been started or charged.",
+        code: "TESTER_STANDARD_PAYOUT_SETUP_REQUIRED",
+      }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
     const country = typeof stripeAccount.identity?.country === "string" ? stripeAccount.identity.country.toUpperCase() : "";
     if (!country) throw new Error("The tester payout country could not be confirmed.");
-    const countrySurchargePence = testerTipCountrySurchargePence(country);
+    const chargeCurrency = getTesterTipChargeCurrency(country);
+    if (!chargeCurrency) {
+      return NextResponse.json({
+        error: "Tester tips are not enabled for this Stripe payout country.",
+        code: "TESTER_PAYOUT_COUNTRY_NOT_SUPPORTED",
+      }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
+    const marginQuote = await getMinimumRetainedMarginQuote(chargeCurrency);
+    const { minimumTipMinor, maximumTipMinor } = getLocalTipAmountBounds(
+      chargeCurrency, marginQuote.fxRate,
+    );
+    if (tipAmountPence !== null && (tipAmountPence < minimumTipMinor || tipAmountPence > maximumTipMinor)) {
+      return NextResponse.json({
+        error: `Choose a tip between ${formatMinorAmount(minimumTipMinor, chargeCurrency)} and ${formatMinorAmount(maximumTipMinor, chargeCurrency)}.`,
+        code: "TIP_AMOUNT_OUT_OF_RANGE",
+        currency: chargeCurrency,
+        minimumTipAmountPence: minimumTipMinor,
+        maximumTipAmountPence: maximumTipMinor,
+      }, { status: 400, headers: { "Cache-Control": "private, no-store" } });
+    }
+
+    let settlementCurrency = "";
+    try {
+      const settlement = await loadTesterTipSettlementCurrency(accountId, stripeV1Get, chargeCurrency);
+      settlementCurrency = settlement.settlementCurrency;
+    } catch {
+      return NextResponse.json({
+        error: "Stripe's primary settlement currency and bank-account setup could not be verified. No payment has been started.",
+        code: "TESTER_SETTLEMENT_CURRENCY_UNVERIFIED",
+      }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
+    if (settlementCurrency !== chargeCurrency) {
+      return NextResponse.json({
+        error: `This tester's Stripe payout account settles in ${settlementCurrency.toUpperCase()}, not ${chargeCurrency.toUpperCase()}. Local-currency tips require matching charge and payout currencies. No payment has been started.`,
+        code: "TESTER_SETTLEMENT_CURRENCY_MISMATCH",
+      }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
+    if (currencyOnly) {
+      return NextResponse.json({
+        currency: chargeCurrency,
+        chargeCurrency,
+        settlementCurrency,
+        payoutCountry: country,
+        minimumTipAmountPence: minimumTipMinor,
+        maximumTipAmountPence: maximumTipMinor,
+        presetTipAmountsPence: [500, 1000, 1500].map((gbpMinor) => {
+          const unbufferedRate = chargeCurrency === "gbp" ? 1 : marginQuote.fxRate / 1.05;
+          return Math.max(minimumTipMinor, Math.min(maximumTipMinor, Math.round(gbpMinor * unbufferedRate)));
+        }),
+      }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+    if (tipAmountPence === null) {
+      return NextResponse.json({ error: "Enter a valid tip amount." }, { status: 400 });
+    }
+
+    const cardOriginPricing = getTesterTipCardOriginPricingGroup(
+      country, cardCountry as TesterTipCardCountryEstimate,
+    );
     const { data: rules, error: rulesError } = await admin.rpc("tester_tip_get_fee_rules");
     if (rulesError) throw rulesError;
-    const platformFeePence = calculateTesterTipFeePence(tipAmountPence, rules ?? [], countrySurchargePence);
-    const totalAmountPence = tipAmountPence + platformFeePence;
-    return NextResponse.json({
-      tipAmountPence,
-      platformFeePence,
-      totalAmountPence,
-      countrySurchargePence,
+    const { data: allowanceRows, error: allowanceError } = await admin.rpc("tester_tip_get_processing_allowance_rule", {
+      p_payout_country: country, p_charge_currency: chargeCurrency,
+      p_settlement_currency: settlementCurrency, p_card_origin: cardOriginPricing,
+    });
+    if (allowanceError) throw allowanceError;
+    const allowanceRule = Array.isArray(allowanceRows) ? allowanceRows[0] : null;
+    if (!allowanceRule) {
+      return NextResponse.json(
+        { error: "Stripe processing pricing has not been verified for this tester payout route. No payment has been started." },
+        { status: 503, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+    const pricing = calculateLocalCurrencyTesterTipPricing({
+      tipAmountMinor: tipAmountPence,
       payoutCountry: country,
-      processingFeePolicy: "Playtested covers Stripe processing fees. No processing surcharge is added to the developer checkout total.",
+      chargeCurrency,
+      settlementCurrency,
+      cardOriginPricing,
+      cardCountryEstimate: cardCountry,
+      feeRules: (rules ?? []) as TesterTipFeeRule[],
+      allowanceRule,
+      marginQuote: {
+        minimumRetainedMinor: marginQuote.minimumRetainedMinor,
+        fxRate: marginQuote.fxRate,
+        fxSource: marginQuote.fxSource,
+        referenceDate: marginQuote.fxReferenceDate,
+      },
+    });
+    return NextResponse.json({
+      tipAmountPence: pricing.tipAmountMinor,
+      platformFeePence: pricing.platformFeeMinor,
+      processingFeeAllowancePence: pricing.processingFeeAllowanceMinor,
+      applicationFeeAmountPence: pricing.applicationFeeMinor,
+      totalAmountPence: pricing.totalMinor,
+      countrySurchargePence: pricing.countrySurchargeMinor,
+      payoutCountry: country,
+      chargeCurrency: pricing.currency,
+      currency: pricing.currency,
+      settlementCurrency,
+      cardOriginPricing,
+      cardCountryEstimate: cardCountry,
+      minimumPlatformRetainedMinor: pricing.minimumPlatformRetainedMinor,
+      minimumPlatformFeePence: pricing.minimumPlatformFeeMinor,
+      minimumMarginFxRate: pricing.minimumMarginFxRate,
+      minimumMarginFxSource: pricing.minimumMarginFxSource,
+      minimumMarginFxReferenceDate: pricing.minimumMarginFxReferenceDate,
+      minimumTipAmountPence: minimumTipMinor,
+      maximumTipAmountPence: maximumTipMinor,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Unable to calculate the tip.";

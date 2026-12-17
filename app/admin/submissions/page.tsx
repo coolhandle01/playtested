@@ -5,6 +5,7 @@ import GamePcRequirements from "../../components/GamePcRequirements";
 import DisclosureControl from "../../components/DisclosureControl";
 import ListingControls from "../../components/ListingControls";
 import AdminTesterAnalytics from "../../components/AdminTesterAnalytics";
+import AdminPaymentManagement from "@/app/components/AdminPaymentManagement";
 import AdminAnalyticsSummary from "../../components/AdminAnalyticsSummary";
 import {compareAdminReview} from "@/lib/admin-review-order";
 import GameplayEditor from "../../components/GameplayEditor";
@@ -1573,7 +1574,7 @@ export default function AdminSubmissionsPage() {
         </div>
 
         <AdminAnalyticsSummary/>
-        <AdminTesterAnalytics/><AdminSteamReferrals/>
+        <AdminTesterAnalytics/><AdminPaymentManagement/><AdminSteamReferrals/>
         <div className={`${panelClass} mb-8 overflow-hidden`}>
           <button
             type="button"

@@ -10,7 +10,10 @@ type StripeApiResponse = JsonRecord & {
   identity?: { country?: string };
   configuration?: {
     merchant?: {
-      capabilities?: { card_payments?: { status?: string } };
+      capabilities?: {
+        card_payments?: { status?: string };
+        stripe_balance?: { payouts?: { status?: string } };
+      };
     };
     recipient?: {
       capabilities?: {
