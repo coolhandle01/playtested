@@ -25,6 +25,8 @@ jobs:
         run: npm run test:tipping-pause
       - name: Tester payout setup notification regressions
         run: node tests/test-tester-tip-payout-setup-notifications.mjs
+      - name: Tester Stripe re-onboarding email via Resend
+        run: node tests/test-tester-stripe-reonboarding-email.mjs
       - name: Legacy Express to Standard migration notification regressions
         run: node tests/test-tester-tip-standard-account-migration.mjs
       - name: Stripe Standard payout onboarding route regressions

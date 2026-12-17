@@ -8,4 +8,6 @@ export async function register() {
   startGameApprovalEmailWorker();
   const { startSubmissionNeedsInfoEmailWorker } = await import("./scripts/workers/submission-needs-info-email-worker.mjs");
   startSubmissionNeedsInfoEmailWorker();
+  const { startTesterStripeReonboardingEmailWorker } = await import("./scripts/workers/tester-stripe-reonboarding-email-worker.mjs");
+  startTesterStripeReonboardingEmailWorker();
 }
