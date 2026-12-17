@@ -27,8 +27,37 @@ export async function GET(request: Request) {
   }
 
   try {
-    const session = await stripeV1Get(`checkout/sessions/${encodeURIComponent(sessionId)}`);
+    const testMode = sessionId.startsWith("cs_test_");
+    const admin = createAdminClient();
+    let stripeSecretOverride: string | undefined;
+    if (testMode) {
+      const [{ data: profile, error: profileError }, { data: reciprocityData, error: reciprocityError }] = await Promise.all([
+        admin.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+        supabase.rpc("get_my_developer_reciprocity_status"),
+      ]);
+      const status = Array.isArray(reciprocityData) ? reciprocityData[0] : reciprocityData;
+      if (profileError || reciprocityError) {
+        return reply(503, { error: "Your test checkout permissions could not be verified." });
+      }
+      if (profile?.role !== "admin" || status?.enabled !== true) {
+        return reply(403, { error: "Only the enabled admin test account can verify a test-mode campaign checkout." });
+      }
+      stripeSecretOverride = process.env.STRIPE_RECIPROCITY_TEST_SECRET_KEY;
+      if (!stripeSecretOverride?.startsWith("sk_test_")) {
+        return reply(503, { error: "The dedicated Stripe test-mode key is not configured." });
+      }
+    } else if (!process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_")) {
+      return reply(503, { error: "Live Stripe verification is not configured." });
+    }
+
+    const session = await stripeV1Get(
+      `checkout/sessions/${encodeURIComponent(sessionId)}`,
+      undefined,
+      stripeSecretOverride,
+    );
     const metadata = asRecord(session.metadata);
+    const metadataPaymentMode = typeof metadata.developer_reciprocity_payment_mode === "string"
+      ? metadata.developer_reciprocity_payment_mode : "";
     const unlockId = typeof metadata.developer_reciprocity_unlock_id === "string"
       ? metadata.developer_reciprocity_unlock_id : "";
     const metadataUserId = typeof metadata.developer_user_id === "string"
@@ -46,6 +75,8 @@ export async function GET(request: Request) {
     const metadataCurrency = typeof metadata.currency === "string" ? metadata.currency.toLowerCase() : "";
     if (
       session.id !== sessionId ||
+      (testMode && metadataPaymentMode !== "test") ||
+      (!testMode && metadataPaymentMode === "test") ||
       session.status !== "complete" ||
       session.payment_status !== "paid" ||
       !Number.isSafeInteger(amountMinor) ||
@@ -61,7 +92,6 @@ export async function GET(request: Request) {
       return reply(409, { error: "Stripe has not confirmed the quoted payment for this account and game yet." });
     }
 
-    const admin = createAdminClient();
     const { data: link, error: linkError } = await admin
       .from("game_developer_links")
       .select("id")
@@ -91,6 +121,7 @@ export async function GET(request: Request) {
       currency,
       card_country_estimate: metadata.card_country_estimate ?? null,
       game_link_id: gameLinkId,
+      payment_mode: testMode ? "test" : "live",
     });
   } catch {
     return reply(502, { error: "Stripe could not confirm the payment return. Your payment has not been marked as a campaign unlock yet." });
