@@ -43,6 +43,7 @@ jobs:
           node tests/test-m261-export-probe.mjs
           node tests/test-m261-catalogue-volume.mjs
           node tests/test-admin-reopen-completed-campaign.mjs
+          node tests/test-moxriding-resume-discovery-order.mjs
           node tests/test-admin-campaign-continuation.mjs
       - name: Existing release-critical regressions
         run: |
