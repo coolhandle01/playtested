@@ -2381,7 +2381,7 @@ function PlaytestManager({
                 <option value="CA">Canada (CAD)</option>
               </select>
               <p className="mt-1 max-w-md text-xs leading-5 text-zinc-400">
-                The price is converted from £6.99 at the current exchange rate and rounded to the nearest .99. Playtested covers Stripe processing costs.
+                Playtested covers Stripe processing costs.
               </p>
             </div>
             <div className="flex flex-col items-start gap-2 sm:items-end">
