@@ -185,6 +185,11 @@ export default function TesterPayoutSetup() {
           {busy ? "Opening Stripe..." : status === "checking" ? "Checking Stripe..." : status === "pending" ? "Continue Stripe setup" : status === "active" || status === "currency_unsupported" ? "Manage Stripe Account" : "Set up Stripe payouts"}
         </button>
       </div>
+      {(status === "not_connected" || status === "pending") && (
+        <p className="mt-3 text-xs leading-5 text-zinc-500">
+          Stripe may offer to reuse business and payout details from an existing Stripe account. This completes your new Playtested payout account; it does not reconnect or replace your existing Stripe account.
+        </p>
+      )}
       {status === "active" && (
         <div role="status" className="mt-3 rounded-lg border border-[#77f29b]/25 bg-[#77f29b]/[0.05] p-4">
           <p className="text-sm font-semibold text-[#77f29b]">Stripe-managed pricing verified</p>

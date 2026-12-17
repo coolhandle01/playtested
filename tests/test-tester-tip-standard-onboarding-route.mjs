@@ -118,6 +118,10 @@ assert.match(selector, /fees collector \{pricingModel\?\.feeCollector/,
   "the tester account page must display the fee-collector value returned by Stripe");
 assert.match(selector, /Playtested now uses a new Stripe Merchant account with Stripe-managed pricing\. Stripe is responsible for collecting payment-processing fees and covering connected-account negative balances\./,
   "the setup message must use only the approved simple Stripe-managed pricing explanation");
+assert.match(selector, /Stripe may offer to reuse business and payout details from an existing Stripe account\. This completes your new Playtested payout account; it does not reconnect or replace your existing Stripe account\./,
+  "the hosted onboarding existing-account choice must be explained as details reuse for the new connected account");
+assert.match(selector, /\(status === "not_connected" \|\| status === "pending"\) && \([\s\S]*?Stripe may offer to reuse business and payout details/,
+  "the onboarding explanation must only appear while setup is required or pending");
 assert.doesNotMatch(selector, /£2 monthly active-account fee|platform per-payout fee/,
   "the tester payout setup must not mention the platform's former monthly or per-payout fees");
 assert.match(selector, /\(status === "not_connected" \|\| status === "pending"\) && \(/,
