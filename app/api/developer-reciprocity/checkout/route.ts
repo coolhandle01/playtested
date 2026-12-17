@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase-server";
 import { createAdminClient, stripePostForm } from "@/lib/tester-tips/server";
 import { hasTrustedOrigin } from "@/lib/request-origin";
@@ -135,28 +136,36 @@ export async function POST(request: Request) {
       return reply(503, { error: "The current exchange-rate quote is unavailable. No payment has been started; try again shortly." });
     }
 
-    const { data: unlockId, error: createError } = await admin.rpc(
-      "create_developer_reciprocity_unlock_payment",
-      {
-        p_user_id: user.id,
-        p_amount_pence: price.amountMinor,
-        p_currency: price.currency,
-        p_card_country_estimate: price.cardCountryEstimate,
-        p_fx_rate: price.fxRate,
-        p_fx_source: price.fxSource,
-        p_fx_reference_date: price.fxReferenceDate,
-      },
-    );
-    if (createError || typeof unlockId !== "string") {
-      const message = createError?.message ?? "Could not prepare the campaign unlock.";
-      const safeMessage = message.includes("available campaign unlock")
-        ? "You already have an available campaign unlock."
-        : message.includes("first campaign")
-          ? "Your first campaign after activation is free."
-          : message.includes("not enabled")
-            ? "Paid campaign unlocks are not enabled for this account yet."
-            : "A campaign unlock could not be started. Please refresh and try again.";
-      return reply(409, { error: safeMessage });
+    // Admin test sessions use an ephemeral reference only. They must never
+    // create a production unlock-payment row or a campaign credit.
+    let unlockId: string;
+    if (testMode) {
+      unlockId = randomUUID();
+    } else {
+      const { data: createdUnlockId, error: createError } = await admin.rpc(
+        "create_developer_reciprocity_unlock_payment",
+        {
+          p_user_id: user.id,
+          p_amount_pence: price.amountMinor,
+          p_currency: price.currency,
+          p_card_country_estimate: price.cardCountryEstimate,
+          p_fx_rate: price.fxRate,
+          p_fx_source: price.fxSource,
+          p_fx_reference_date: price.fxReferenceDate,
+        },
+      );
+      if (createError || typeof createdUnlockId !== "string") {
+        const message = createError?.message ?? "Could not prepare the campaign unlock.";
+        const safeMessage = message.includes("available campaign unlock")
+          ? "You already have an available campaign unlock."
+          : message.includes("first campaign")
+            ? "Your first campaign after activation is free."
+            : message.includes("not enabled")
+              ? "Paid campaign unlocks are not enabled for this account yet."
+              : "A campaign unlock could not be started. Please refresh and try again.";
+        return reply(409, { error: safeMessage });
+      }
+      unlockId = createdUnlockId;
     }
 
     const returnAnchor = `start-playtest-${gameLinkId}`;
@@ -201,12 +210,14 @@ export async function POST(request: Request) {
       throw new Error("Stripe did not return a valid Checkout Session.");
     }
 
-    const { data: saved, error: saveError } = await admin.rpc("set_developer_reciprocity_unlock_session", {
-      p_unlock_id: unlockId,
-      p_user_id: user.id,
-      p_session_id: session.id,
-    });
-    if (saveError || saved !== true) throw saveError ?? new Error("Checkout Session could not be linked to the unlock.");
+    if (!testMode) {
+      const { data: saved, error: saveError } = await admin.rpc("set_developer_reciprocity_unlock_session", {
+        p_unlock_id: unlockId,
+        p_user_id: user.id,
+        p_session_id: session.id,
+      });
+      if (saveError || saved !== true) throw saveError ?? new Error("Checkout Session could not be linked to the unlock.");
+    }
 
     return reply(200, {
       url: session.url,
