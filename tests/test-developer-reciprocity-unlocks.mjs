@@ -268,7 +268,10 @@ try {
   assert.ok(webhook.includes("p_amount_pence: amountMinor"));
   assert.ok(webhook.includes("p_currency: currency"));
   assert.ok(webhook.includes("process.env.STRIPE_WEBHOOK_SECRET"));
-  assert.ok(!webhook.includes("STRIPE_RECIPROCITY_TEST_WEBHOOK_SECRET"));
+  assert.ok(webhook.includes("process.env.STRIPE_RECIPROCITY_TEST_WEBHOOK_SECRET"));
+  assert.ok(webhook.includes("isTestModePlatformUnlock"));
+  assert.ok(webhook.includes('eventObjectIdForRouting.startsWith("cs_test_")'));
+  assert.ok(webhook.includes('requestedUnlockMode === "test"'));
   assert.ok(webhook.includes("metadataAmount !== amountMinor"));
   assert.ok(webhook.includes("metadataCurrency !== currency"));
   assert.ok(dashboard.includes('id={`start-playtest-${game.linkId}`}'));
