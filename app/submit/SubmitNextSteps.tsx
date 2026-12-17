@@ -67,9 +67,14 @@ export default function SubmitNextSteps() {
         </p>
       </div>
 
-      <div className="mt-3 flex gap-3 rounded-xl border border-[#77f29b]/15 bg-[#77f29b]/[0.035] px-4 py-3">
-        <span className="mt-0.5 text-[#77f29b]" aria-hidden="true">✉</span>
-        <p className="text-xs leading-5 text-zinc-300">
+      <div className="mt-3 flex items-center gap-3 rounded-xl border border-[#77f29b]/15 bg-[#77f29b]/[0.035] px-4 py-3">
+        <span
+          className="inline-flex shrink-0 items-center justify-center leading-none text-[#77f29b]"
+          aria-hidden="true"
+        >
+          ✉
+        </span>
+        <p className="min-w-0 text-xs leading-5 text-zinc-300">
           Reviews can take up to 24 hours. We’ll email you once your game has
           been approved.
         </p>

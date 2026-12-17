@@ -24,6 +24,17 @@ assert.match(steps, /Reviews can take up to 24 hours/);
 assert.match(steps, /We’ll email you once your game has\s+been approved/);
 assert.match(steps, /From submission to playtest/);
 
+assert.match(
+  steps,
+  /mt-3 flex items-center gap-3 rounded-xl border border-\[#77f29b\]\/15/,
+  "The approval notice aligns its icon and text on the same vertical centre line"
+);
+assert.match(
+  steps,
+  /inline-flex shrink-0 items-center justify-center leading-none text-\[#77f29b\]/,
+  "The approval icon has no top offset and cannot shrink against the text"
+);
+
 assert.doesNotMatch(
   page,
   /<PulseAvailability\s*\/>/,
