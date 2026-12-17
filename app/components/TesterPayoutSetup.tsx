@@ -155,15 +155,14 @@ export default function TesterPayoutSetup() {
           </p>
         </div>
       )}
-      <div className="mt-4 rounded-lg border border-[#77f29b]/20 bg-[#77f29b]/[0.04] p-4">
-        <p className="text-sm font-semibold text-[#aef8c2]">New Stripe account setup</p>
-        <p className="mt-2 text-sm leading-6 text-zinc-300">
-          Playtested now uses a new Stripe Merchant account with Stripe-managed pricing. Stripe is responsible for collecting payment-processing fees and covering connected-account negative balances. This replaces the old Express arrangement and is designed to avoid the £2 monthly active-account fee and platform per-payout fee.
-        </p>
-        <p className="mt-2 text-xs leading-5 text-zinc-400">
-          Stripe may still charge its own transaction, currency-conversion or other applicable fees. Your existing Express account and past tip records are kept for history; they are not converted or deleted.
-        </p>
-      </div>
+      {(status === "not_connected" || status === "pending") && (
+        <div className="mt-4 rounded-lg border border-[#77f29b]/20 bg-[#77f29b]/[0.04] p-4">
+          <p className="text-sm font-semibold text-[#aef8c2]">New Stripe account setup</p>
+          <p className="mt-2 text-sm leading-6 text-zinc-300">
+            Playtested now uses a new Stripe Merchant account with Stripe-managed pricing. Stripe is responsible for collecting payment-processing fees and covering connected-account negative balances.
+          </p>
+        </div>
+      )}
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="w-full max-w-xs">
           <label htmlFor="tester-payout-country" className="mb-2 block text-xs font-medium text-zinc-400">Country where your Stripe account is registered</label>
@@ -190,7 +189,6 @@ export default function TesterPayoutSetup() {
         <div role="status" className="mt-3 rounded-lg border border-[#77f29b]/25 bg-[#77f29b]/[0.05] p-4">
           <p className="text-sm font-semibold text-[#77f29b]">Stripe-managed pricing verified</p>
           <p className="mt-1 text-sm text-zinc-300">Your account is configured with Stripe as the fee collector and loss-liability provider, with the full Stripe Dashboard.</p>
-          <p className="mt-2 text-xs leading-5 text-zinc-400">This is the pricing configuration that avoids Playtested&apos;s £2 monthly active-account fee and 0.25% + 10p platform per-payout fee. Cross-border payout, currency conversion and card-processing fees may still apply separately.</p>
           <p className="mt-2 text-xs text-zinc-500">Verified settings: fees collector {pricingModel?.feeCollector ?? "unknown"} · losses collector {pricingModel?.lossesCollector ?? "unknown"} · dashboard {pricingModel?.dashboard ?? "unknown"}.</p>
         </div>
       )}

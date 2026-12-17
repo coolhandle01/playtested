@@ -116,10 +116,14 @@ assert.match(selector, /status === "active" \|\| status === "currency_unsupporte
   "the pricing model confirmation must remain visible even when local-currency tips are gated");
 assert.match(selector, /fees collector \{pricingModel\?\.feeCollector/,
   "the tester account page must display the fee-collector value returned by Stripe");
-assert.match(selector, /avoids Playtested(?:'s|&apos;s) £2 monthly active-account fee/,
-  "the tester account page must explain the £2 monthly active-account fee is avoided only for this verified configuration");
-assert.match(selector, /Cross-border payout, currency conversion and card-processing fees may still apply separately/,
-  "the tester account page must not imply all Stripe fees are removed");
+assert.match(selector, /Playtested now uses a new Stripe Merchant account with Stripe-managed pricing\. Stripe is responsible for collecting payment-processing fees and covering connected-account negative balances\./,
+  "the setup message must use only the approved simple Stripe-managed pricing explanation");
+assert.doesNotMatch(selector, /£2 monthly active-account fee|platform per-payout fee/,
+  "the tester payout setup must not mention the platform's former monthly or per-payout fees");
+assert.match(selector, /\(status === "not_connected" \|\| status === "pending"\) && \(/,
+  "the setup explanation must disappear once Stripe confirms the account is ready");
+assert.doesNotMatch(selector, /Stripe may still charge its own transaction/,
+  "the setup explanation must not include extra fee caveats");
 assert.match(status, /const ready = cardPaymentsStatus === "active"[\s\S]*stripeBalancePayoutsStatus === "active"/,
   "a Merchant account must have active card payments and Stripe Balance Payouts before it is marked ready");
 assert.match(status, /payoutsActive: stripeBalancePayoutsStatus === "active"/);
