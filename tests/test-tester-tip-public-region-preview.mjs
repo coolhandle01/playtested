@@ -81,6 +81,11 @@ assert.match(quoteRoute, /import \{ requireAdmin \} from "@\/lib\/admin-server"/
 assert.match(quoteRoute, /const adminPreviewAuth = adminPreviewRequested \? await requireAdmin\(\) : null/);
 assert.match(quoteRoute, /adminPreviewRequested && adminPreviewAuth\?\.status !== 200/);
 assert.match(quoteRoute, /campaign\.developer_id !== user\.id && !adminPreviewAuthorized/);
+// An admin preview must bypass the tester self-test guard too, including when
+// the signed-in admin is the tester on the feedback row being simulated.
+assert.match(quoteRoute, /!adminPreviewAuthorized && selfTestQuoteOnly && !currencyOnly && !selfTestQuoteRequested/);
+assert.match(quoteRoute, /!adminPreviewAuthorized && !selfTestQuoteOnly && selfTestQuoteRequested/);
+assert.match(quoteRoute, /selfTestQuoteOnly: selfTestQuoteOnly && !adminPreviewAuthorized/);
 assert.match(quoteRoute, /!profile\?\.roles\?\.includes\("developer"\) && !adminPreviewAuthorized/);
 assert.match(quoteRoute, /if \(!currencyOnly && !TESTER_TIP_CARD_COUNTRY_ESTIMATES\.includes\(cardCountry as TesterTipCardCountryEstimate\)\)/);
 assert.match(quoteRoute, /if \(previewPayoutCountry && \(selfTestQuoteOnly \|\| adminPreviewRequested\)\)/);
