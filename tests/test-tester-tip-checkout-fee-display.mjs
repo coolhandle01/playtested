@@ -70,8 +70,20 @@ assert.match(component, /tipSelfTestQuoteOnly/,
   "the UI must track when the server has authorised a self-test quote");
 assert.match(component, /Test calculation only\. You cannot send a payment to yourself\./,
   "self-test mode must clearly state that it is quote-only");
-assert.match(component, /!tipSelfTestQuoteOnly && \(/,
-  "the live checkout button must be hidden during self-test mode");
+assert.match(component, /!adminRegionPreviewMode && \(/,
+  "the live checkout button must be hidden in both admin preview entry points");
+assert.match(component, /Private multi-region fee preview/,
+  "the former private sandbox button must open the regional fee preview");
+assert.match(component, /Simulated tester payout location/,
+  "the private preview must expose the independent simulated tester payout selector");
+assert.match(component, /adminRegionPreviewMode \? "Simulated developer payment card issued in"/,
+  "the private preview must expose the independent developer card-origin selector");
+assert.match(component, /if \(privateSandboxMode \|\| tipSelfTestQuoteOnly\)/,
+  "the checkout handler must hard-block payments from admin preview mode");
+assert.doesNotMatch(component, /playtested-preview\.onrender\.com\/api\/tester-tips\/sandbox\/checkout/,
+  "regional quote calculation must not call the expiring remote sandbox checkout endpoint");
+assert.match(component, /data\.pricingPreviewOnly !== true/,
+  "the private preview must reject any quote response that is not explicitly preview-only");
 assert.match(checkout, /if \(test\.tester_id === user\.id\) return reply\(403/,
   "the actual payment endpoint must continue to hard-block self-tipping");
 assert.match(quote, /settlementCurrency !== chargeCurrency/,

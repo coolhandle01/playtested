@@ -166,12 +166,18 @@ assert.match(quote, /configuration\?\.merchant\?\.capabilities\?\.stripe_balance
 assert.doesNotMatch(quote, /configuration\?\.recipient|stripe_transfers/,
   "direct-charge Merchant quote must not check Recipient transfer capabilities");
 
-assert.match(feedbackUsefulness, /quoteOnly: true/,
-  "private sandbox fee calculation must call the isolated test API in quote-only mode");
-assert.match(feedbackUsefulness, /data\.feeVerificationPending === true/,
-  "the UI must keep checkout disabled when the sandbox API has no verified allowance");
-assert.match(feedbackUsefulness, /privateSandboxMode && Boolean\(tipQuote\.feeVerificationPending\)/,
-  "the private sandbox checkout button must stay disabled while fee verification is pending");
+assert.match(feedbackUsefulness, /currencyOnly: "1"/,
+  "the private regional preview must discover currency through the authenticated quote API");
+assert.match(feedbackUsefulness, /fetch\("\/api\/tester-tips\/quote\?" \+ quoteParams\.toString\(\)/,
+  "the private regional preview must use the same quote endpoint as Send a tip");
+assert.match(feedbackUsefulness, /if \(tipSelfTestQuoteOnly \|\| privateSandboxMode\)/,
+  "the private preview must explicitly request the server-authorised self-test quote");
+assert.match(feedbackUsefulness, /data\.pricingPreviewOnly !== true/,
+  "the private regional preview must reject any non-preview quote response");
+assert.match(feedbackUsefulness, /if \(privateSandboxMode \|\| tipSelfTestQuoteOnly\)/,
+  "the private regional preview must hard-block checkout in its click handler");
+assert.doesNotMatch(feedbackUsefulness, /playtested-preview\.onrender\.com\/api\/tester-tips\/sandbox\/checkout/,
+  "the private preview must not rely on the obsolete external sandbox endpoint");
 
 assert.match(migration, /standard_merchant_stripe_account_id/);
 assert.match(migration, /standard_merchant_stripe_account_id IS NULL/,
