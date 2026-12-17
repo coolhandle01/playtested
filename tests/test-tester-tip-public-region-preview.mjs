@@ -107,7 +107,7 @@ assert.match(feedbackUi, /Simulated tester payout location/);
 assert.match(feedbackUi, /Admin-only, quote-only simulation/);
 assert.match(feedbackUi, /Live ECB feed did not respond; using the dated fallback/);
 assert.match(feedbackUi, /Estimated Stripe card processing fee/);
-assert.match(feedbackUi, /Processing and FX allowance added to total/);
+assert.doesNotMatch(feedbackUi, /Processing and FX allowance added to total/);
 assert.match(feedbackUi, /const adminRegionPreviewMode = privateSandboxMode \|\| tipSelfTestQuoteOnly/);
 assert.match(feedbackUi, /if \(privateSandboxMode \|\| tipSelfTestQuoteOnly\)/);
 assert.doesNotMatch(feedbackUi, /playtested-preview\.onrender\.com\/api\/tester-tips\/sandbox\/checkout/);

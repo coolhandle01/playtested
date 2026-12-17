@@ -521,7 +521,6 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
                 {tipQuote.pricingPreviewOnly && typeof tipQuote.estimatedStripeFxFeeMinor === "number" && (
                   <div className="flex justify-between gap-3 text-zinc-400"><span>Estimated Stripe currency conversion fee</span><span className="shrink-0 tabular-nums">{formatMoney(tipQuote.estimatedStripeFxFeeMinor, tipQuote.currency ?? tipCurrency)}</span></div>
                 )}
-                <div className="flex justify-between gap-3 text-zinc-400"><span>Processing and FX allowance added to total</span><span className="shrink-0 tabular-nums">{tipQuote.processingFeeAllowancePence == null ? "Awaiting verification" : formatMoney(tipQuote.processingFeeAllowancePence, tipQuote.currency ?? tipCurrency)}</span></div>
                 {tipQuote.pricingPreviewOnly && typeof tipQuote.processingRateBps === "number" && typeof tipQuote.processingFixedMinor === "number" && (
                   <div className="flex justify-between gap-3 text-zinc-500">
                     <span>Published processing benchmark</span>

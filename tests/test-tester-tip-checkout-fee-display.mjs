@@ -19,8 +19,12 @@ assert.ok(component.includes('formatMoney(tipQuote.tipAmountPence, tipQuote.curr
   "the full quote must format the tester's amount in the currency confirmed by the server");
 assert.match(component, /Estimated Stripe card processing fee/,
   "the developer quote must show the actual estimated Stripe card fee separately");
-assert.match(component, /Processing and FX allowance added to total/,
-  "the developer quote must distinguish the allowance charged from the estimated Stripe fee");
+assert.doesNotMatch(component, /Processing and FX allowance added to total/,
+  "the duplicate processing and FX allowance row must not appear in the quote breakdown");
+assert.match(component, /Estimated Stripe card processing fee/,
+  "the estimated card processing fee must remain visible after removing the duplicate allowance row");
+assert.match(component, /Total you pay/,
+  "the final total must remain visible and include the processing allowance");
 assert.match(component, /Region where your payment card was issued/,
   "the developer must identify the card country used for the fee estimate");
 const cardRegionOptions = [
