@@ -118,7 +118,6 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
     if (!tipOpen) return () => { active = false; };
     const params = new URLSearchParams({
       testId,
-      cardCountry: cardCountryEstimate,
       currencyOnly: "1",
     });
     params.set("previewPayoutCountry", previewPayoutCountry);
@@ -155,7 +154,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
       });
 
     return () => { active = false; };
-  }, [tipOpen, privateSandboxMode, testId, cardCountryEstimate, customTipSelected, previewPayoutCountry]);
+  }, [tipOpen, privateSandboxMode, testId, customTipSelected, previewPayoutCountry]);
 
   async function loadTipQuote() {
     const parsed = Number(tipAmount);
@@ -432,7 +431,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
                   <select
                     id={"tip-card-country-" + testId}
                     value={cardCountryEstimate}
-                    onChange={(event) => { setCardCountryEstimate(event.target.value); setTipCurrencyReady(false); setTipCurrencyLoading(true); setCustomTipSelected(false); setTipQuote(null); setTipError(""); }}
+                    onChange={(event) => { setCardCountryEstimate(event.target.value); setCustomTipSelected(false); setTipQuote(null); setTipError(""); }}
                     disabled={tipCheckoutBusy}
                     className="mt-2 h-11 w-full rounded-lg border border-white/15 bg-[#090b0a] px-3 text-sm text-white outline-none focus:border-[#77f29b] disabled:opacity-50"
                   >

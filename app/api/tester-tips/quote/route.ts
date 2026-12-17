@@ -64,7 +64,7 @@ export async function GET(request: Request) {
   if (tipAmountPence !== null && (!Number.isSafeInteger(tipAmountPence) || tipAmountPence <= 0)) {
     return NextResponse.json({ error: "Enter a valid tip amount." }, { status: 400 });
   }
-  if (!TESTER_TIP_CARD_COUNTRY_ESTIMATES.includes(cardCountry as TesterTipCardCountryEstimate)) {
+  if (!currencyOnly && !TESTER_TIP_CARD_COUNTRY_ESTIMATES.includes(cardCountry as TesterTipCardCountryEstimate)) {
     return NextResponse.json({ error: "Choose the country where your payment card was issued." }, { status: 400 });
   }
   try {

@@ -12,6 +12,13 @@ const NON_GBP_CURRENCIES = [
 ];
 const MAX_AGE_MS = 4 * 24 * 60 * 60 * 1000;
 const SAFETY_BUFFER_BPS = 500;
+// The ECB reference rate is daily, so retain a shared server-process copy for
+// six hours and coalesce concurrent region-preview requests. The browser must
+// not trigger a slow ECB round trip every time a payout region is changed.
+const ECB_QUOTES_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+type EcbQuotes = Record<string, { rate: number; source: string; verifiedAt: string; referenceDate: string; bufferBps: number }>;
+let cachedEcbQuotes: { quotes: EcbQuotes; cachedAt: number } | null = null;
+let ecbQuotesFetchInFlight: Promise<EcbQuotes> | null = null;
 
 type Observation = { currency: string; date: string; value: number };
 
@@ -79,9 +86,20 @@ export async function fetchEcbTesterTipMinimumMarginQuotes(options: {
 } = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? new Date();
+  // Tests that inject a clock or fetch implementation remain fully isolated.
+  const useSharedCache = !options.fetchImpl && !options.now;
+  if (useSharedCache && cachedEcbQuotes &&
+      Date.now() - cachedEcbQuotes.cachedAt < ECB_QUOTES_CACHE_TTL_MS) {
+    return cachedEcbQuotes.quotes;
+  }
+  if (useSharedCache && ecbQuotesFetchInFlight) return ecbQuotesFetchInFlight;
+
+  const loadQuotes = async (): Promise<EcbQuotes> => {
   const response = await fetchImpl(ECB_CSV_URL, {
     headers: { Accept: "text/csv" },
-    signal: AbortSignal.timeout(5000),
+    // Render occasionally takes longer than five seconds to reach ECB. Keep a
+    // bounded timeout, but do not turn a brief upstream delay into a failed UI.
+    signal: AbortSignal.timeout(15000),
     cache: "no-store",
   });
   if (!response.ok) throw new Error("ECB FX reference service is unavailable.");
@@ -104,7 +122,7 @@ export async function fetchEcbTesterTipMinimumMarginQuotes(options: {
   }
   const gbpPerEur = values.get("gbp");
   if (!gbpPerEur || gbpPerEur <= 0) throw new Error("ECB GBP reference rate is invalid.");
-  const quotes = {} as Record<string, { rate: number; source: string; verifiedAt: string; referenceDate: string; bufferBps: number }>;
+  const quotes = {} as EcbQuotes;
   for (const currency of NON_GBP_CURRENCIES) {
     const destinationPerEur = currency === "eur" ? 1 : values.get(currency);
     if (!destinationPerEur || destinationPerEur <= 0) throw new Error("ECB " + currency.toUpperCase() + " reference rate is invalid.");
@@ -120,6 +138,31 @@ export async function fetchEcbTesterTipMinimumMarginQuotes(options: {
     };
   }
   return quotes;
+  };
+
+  if (!useSharedCache) return loadQuotes();
+  const pendingFetch = loadQuotes();
+  ecbQuotesFetchInFlight = pendingFetch;
+  try {
+    const quotes = await pendingFetch;
+    cachedEcbQuotes = { quotes, cachedAt: Date.now() };
+    return quotes;
+  } catch (error) {
+    // A previously verified ECB daily quote may be reused during a temporary
+    // outage only while its published observation remains inside MAX_AGE_MS.
+    const cachedReferenceDate = Object.values(cachedEcbQuotes?.quotes ?? {})[0]?.referenceDate;
+    const cachedReferenceTime = cachedReferenceDate
+      ? Date.parse(cachedReferenceDate + "T00:00:00Z")
+      : Number.NaN;
+    if (cachedEcbQuotes && Number.isFinite(cachedReferenceTime) &&
+        Date.now() - cachedReferenceTime <= MAX_AGE_MS &&
+        cachedReferenceTime <= Date.now() + 24 * 60 * 60 * 1000) {
+      return cachedEcbQuotes.quotes;
+    }
+    throw error;
+  } finally {
+    if (ecbQuotesFetchInFlight === pendingFetch) ecbQuotesFetchInFlight = null;
+  }
 }
 
 export async function getMinimumRetainedMarginQuote(currency: string, options: {

@@ -6,7 +6,6 @@ const cases = [
   ["GB", "gbp", "gbp", "domestic", 280, 20],
   ["GB", "gbp", "gbp", "eea", 250, 20],
   ["GB", "gbp", "gbp", "international", 315, 20],
-  ["FR", "eur", "eur", "domestic", 280, 25],
   ["FR", "eur", "eur", "eea", 280, 25],
   ["FR", "eur", "eur", "uk", 250, 25],
   ["FR", "eur", "eur", "international", 315, 25],
@@ -15,6 +14,27 @@ const cases = [
   ["CA", "cad", "cad", "domestic", 290, 30],
   ["CA", "cad", "cad", "international", 370, 30],
 ];
+
+// Exercise every selected card-origin / tester-payout-region combination.
+// FR is the representative EUR / EEA card and payout selection.
+const currencyByPayout = { GB: "gbp", FR: "eur", US: "usd", CA: "cad" };
+const originByPayoutAndCard = {
+  GB: { GB: "domestic", FR: "eea", US: "international", CA: "international" },
+  FR: { GB: "uk", FR: "eea", US: "international", CA: "international" },
+  US: { GB: "international", FR: "international", US: "domestic", CA: "international" },
+  CA: { GB: "international", FR: "international", US: "international", CA: "domestic" },
+};
+for (const [payoutCountry, cardOrigins] of Object.entries(originByPayoutAndCard)) {
+  for (const [cardCountry, pricingGroup] of Object.entries(cardOrigins)) {
+    const currency = currencyByPayout[payoutCountry];
+    const rule = getPublicRegionSelfTestProcessingPreviewRule(
+      payoutCountry, currency, currency, pricingGroup,
+    );
+    assert.ok(rule, `missing rule for card ${cardCountry} to payout ${payoutCountry} (${pricingGroup})`);
+    assert.equal(rule.enabled, false);
+    assert.equal(rule.verification_reference, null);
+  }
+}
 
 for (const [country, currency, settlement, origin, rate, fixed] of cases) {
   const rule = getPublicRegionSelfTestProcessingPreviewRule(
@@ -55,7 +75,9 @@ assert.throws(() => estimatePublicRegionStripeFees(1200, { processing_rate_bps: 
 const quoteRoute = await readFile(new URL("../app/api/tester-tips/quote/route.ts", import.meta.url), "utf8");
 const checkoutRoute = await readFile(new URL("../app/api/tester-tips/checkout/route.ts", import.meta.url), "utf8");
 const feedbackUi = await readFile(new URL("../app/components/FeedbackUsefulness.tsx", import.meta.url), "utf8");
+const ecbFx = await readFile(new URL("../lib/tester-tips/ecb-fx.ts", import.meta.url), "utf8");
 assert.match(quoteRoute, /adminPreviewRequested = params\.get\("adminPreview"\) === "1"/);
+assert.match(quoteRoute, /if \(!currencyOnly && !TESTER_TIP_CARD_COUNTRY_ESTIMATES\.includes\(cardCountry as TesterTipCardCountryEstimate\)\)/);
 assert.match(quoteRoute, /if \(previewPayoutCountry && \(selfTestQuoteOnly \|\| adminPreviewRequested\)\)/);
 assert.match(quoteRoute, /adminPreviewRequested && !previewPayoutCountry/);
 assert.match(feedbackUi, /params\.set\("adminPreview", "1"\)/);
@@ -73,6 +95,10 @@ assert.match(feedbackUi, /const adminRegionPreviewMode = privateSandboxMode \|\|
 assert.match(feedbackUi, /if \(privateSandboxMode \|\| tipSelfTestQuoteOnly\)/);
 assert.doesNotMatch(feedbackUi, /playtested-preview\.onrender\.com\/api\/tester-tips\/sandbox\/checkout/);
 assert.match(feedbackUi, /currencyOnly: "1"/);
+assert.doesNotMatch(feedbackUi, /cardCountry: cardCountryEstimate,\s*currencyOnly: "1"/);
+assert.match(ecbFx, /AbortSignal\.timeout\(15000\)/);
+assert.match(ecbFx, /ECB_QUOTES_CACHE_TTL_MS = 6 \* 60 \* 60 \* 1000/);
+assert.match(ecbFx, /ecbQuotesFetchInFlight/);
 assert.match(feedbackUi, /previewPayoutCountry/);
 assert.match(checkoutRoute, /admin_get_tester_tipping_pause_state/);
 assert.match(checkoutRoute, /is_paused/);
