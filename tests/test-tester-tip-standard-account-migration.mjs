@@ -10,6 +10,15 @@ const migration = await readFile(new URL(
   "../supabase/migrations/20261214095100_tester_tip_standard_account_migration_notifications.sql",
   import.meta.url,
 ), "utf8");
+const reonboardingMigration = await readFile(new URL(
+  "../supabase/migrations/20261217120000_tester_tip_reonboarding_notifications.sql",
+  import.meta.url,
+), "utf8");
+const payoutSetupEmail = await readFile(new URL(
+  "../lib/tester-tips/payout-setup-email.mjs",
+  import.meta.url,
+), "utf8");
+
 
   const checkoutSource = await readFile(new URL(
     "../app/api/tester-tips/checkout/route.ts", import.meta.url,
@@ -17,6 +26,10 @@ const migration = await readFile(new URL(
   assert.match(checkoutSource, /tester_tip_has_legacy_express_account/);
   assert.match(checkoutSource, /notify_tester_tip_standard_account_required/);
   assert.match(checkoutSource, /TESTER_STANDARD_PAYOUT_SETUP_REQUIRED/);
+  assert.match(payoutSetupEmail, /Please re-onboard through your Playtested account to connect and verify a new Stripe-managed payout account/);
+  assert.doesNotMatch(payoutSetupEmail, /Stripe Express account cannot be converted/);
+  assert.match(payoutSetupEmail, /tester-tip-standard-reonboard-required-v2/);
+  assert.match(reonboardingMigration, /the tester has completed the new Stripe payout setup and is verified to receive tips/);
   assert.doesNotMatch(checkoutSource, /Notifications are currently disabled/,
     "checkout must not claim notifications are disabled after sending them");
   assert.doesNotMatch(checkoutSource, /They have been notified to complete setup/,
@@ -130,6 +143,7 @@ try {
   `);
   await db.exec(standardAccountMigration);
   await db.exec(migration);
+  await db.exec(reonboardingMigration);
 
   const developer = "90000000-0000-4000-8000-000000000001";
   const legacyTester = "90000000-0000-4000-8000-000000000002";
@@ -219,9 +233,10 @@ try {
   assert.equal(notices.length,1);
   assert.equal(notices[0].recipient_id,legacyTester);
   assert.equal(notices[0].kind,"tester_tip_standard_account_required");
-  assert.equal(notices[0].title,"Update your Stripe payout account");
-  assert.match(notices[0].message,/existing Stripe Express account cannot receive new tips/);
-  assert.match(notices[0].message,/secure Stripe payout setup/);
+  assert.equal(notices[0].title,"Re-onboard to receive your tip");
+  assert.match(notices[0].message,/previous Playtested Stripe payout account cannot receive new tips/);
+  assert.match(notices[0].message,/Please re-onboard in Account > Tester rewards/);
+  assert.match(notices[0].message,/existing Stripe account and previous tip records are preserved/);
   assert.equal(notices[0].href,"/account#tester-payouts");
   assert.equal((await db.query(
     "SELECT notified_ready_at IS NULL AS reset FROM playtested_studios.tester_tip_payout_setup_waitlist WHERE test_id=$1 AND developer_id=$2",
@@ -245,8 +260,8 @@ try {
   )).rows[0];
   assert.ok(pendingNotice);
   assert.match(pendingNotice.message,/£3\.00 tip/);
-  assert.match(pendingNotice.message,/payout account is not yet ready to receive tips/);
-  assert.match(pendingNotice.message,/complete the secure Stripe payout setup/);
+  assert.match(pendingNotice.message,/new Playtested Stripe payout account is not yet ready to receive tips/);
+  assert.match(pendingNotice.message,/finish the Stripe setup in Account > Tester rewards/);
 
   assert.equal((await db.query(
     "SELECT has_function_privilege('authenticated', 'public.notify_tester_tip_standard_account_required(uuid,uuid,integer)', 'EXECUTE') AS allowed"
