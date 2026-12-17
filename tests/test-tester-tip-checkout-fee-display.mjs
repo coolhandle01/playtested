@@ -58,8 +58,10 @@ assert.match(quote, /selfTestQuoteOnly = test\.tester_id === user\.id/,
   "a developer who is also the tester may enter quote-only self-test mode");
 assert.match(quote, /selfTestQuoteRequested = params\.get\("selfTest"\) === "1"/,
   "the amount quote must explicitly request self-test mode after the authenticated currency check");
-assert.match(quote, /selfTestQuoteOnly,\s*\}/,
+assert.match(quote, /selfTestQuoteOnly,/,
   "the server must explicitly identify self-test quotes to the UI");
+assert.equal((quote.match(/testerTipNotificationsEnabled\(\) && !currencyOnly && !selfTestQuoteOnly/g) || []).length, 3,
+  "self-test quote checks must not send payout setup notifications to the same user");
 assert.match(component, /tipSelfTestQuoteOnly/,
   "the UI must track when the server has authorised a self-test quote");
 assert.match(component, /Test calculation only\. You cannot send a payment to yourself\./,

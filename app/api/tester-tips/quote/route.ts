@@ -107,7 +107,7 @@ export async function GET(request: Request) {
     // Merchant accounts use direct charges. Stripe's v2 readiness check is
     // configuration.merchant.capabilities.card_payments.status.
     if (cardPaymentsStatus !== "active") {
-      if (testerTipNotificationsEnabled() && !currencyOnly) {
+      if (testerTipNotificationsEnabled() && !currencyOnly && !selfTestQuoteOnly) {
         const { error: notificationError } = await admin.rpc("notify_tester_tip_standard_account_required", {
           p_test_id: test.id, p_developer_id: user.id, p_tip_amount_pence: tipAmountPence,
         });
@@ -124,7 +124,7 @@ export async function GET(request: Request) {
     }
     const payoutsStatus = stripeAccount.configuration?.merchant?.capabilities?.stripe_balance?.payouts?.status;
     if (payoutsStatus !== "active") {
-      if (testerTipNotificationsEnabled() && !currencyOnly) {
+      if (testerTipNotificationsEnabled() && !currencyOnly && !selfTestQuoteOnly) {
         const { error: notificationError } = await admin.rpc("notify_tester_tip_standard_account_required", {
           p_test_id: test.id, p_developer_id: user.id, p_tip_amount_pence: tipAmountPence,
         });
