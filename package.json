@@ -16,7 +16,7 @@
     "test:workspace": "node tests/test-developer-workspace.mjs --server-only",
     "test:share": "node tests/test-share-links.mjs && node tests/test-share-engagement.mjs",
     "test:share:browser": "node tests/test-share-engagement-browser.mjs",
-    "test:submissions": "node tests/test-submission-corrections.mjs && node tests/test-thumbnail-upload.mjs",
+    "test:submissions": "node tests/test-submit-page-guidance.mjs && node tests/test-submission-corrections.mjs && node tests/test-thumbnail-upload.mjs",
     "test:submissions:browser": "node tests/test-submission-correction-browser.mjs",
     "test:pulse-ssrf": "node tests/test-pulse-preflight-ssrf.mjs",
     "test:pulse-zip-extraction": "node tests/test-pulse-zip-extraction.mjs",

@@ -1,54 +1,6 @@
 "use client";
 
-import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
-
 export default function SubmitNextSteps() {
-  const [target, setTarget] = useState<HTMLElement | null>(null);
-
-  useEffect(() => {
-    let oldPanel: HTMLElement | null = null;
-
-    const mount = () => {
-      const form = document.querySelector("form");
-      if (!form) return false;
-
-      const oldHeading = Array.from(form.querySelectorAll("h3")).find(
-        (heading) => heading.textContent?.trim() === "What happens next?"
-      );
-
-      oldPanel = oldHeading?.parentElement as HTMLElement | null;
-      if (!oldPanel) return false;
-
-      Array.from(oldPanel.children).forEach((child) => {
-        (child as HTMLElement).style.display = "none";
-      });
-
-      oldPanel.className = "";
-      setTarget(oldPanel);
-      return true;
-    };
-
-    if (mount()) return;
-
-    const observer = new MutationObserver(() => {
-      if (mount()) observer.disconnect();
-    });
-
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    return () => {
-      observer.disconnect();
-      if (oldPanel) {
-        Array.from(oldPanel.children).forEach((child) => {
-          (child as HTMLElement).style.display = "";
-        });
-      }
-    };
-  }, []);
-
-  if (!target) return null;
-
   const steps = [
     [
       "01",
@@ -67,7 +19,7 @@ export default function SubmitNextSteps() {
     ],
   ] as const;
 
-  return createPortal(
+  return (
     <div className="mb-6 rounded-2xl border border-[#77f29b]/20 bg-[#0d120f] p-4 shadow-xl shadow-black/20 sm:p-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -114,7 +66,14 @@ export default function SubmitNextSteps() {
           You’ll create your playtest campaign after the game has been approved.
         </p>
       </div>
-    </div>,
-    target
+
+      <div className="mt-3 flex gap-3 rounded-xl border border-[#77f29b]/15 bg-[#77f29b]/[0.035] px-4 py-3">
+        <span className="mt-0.5 text-[#77f29b]" aria-hidden="true">✉</span>
+        <p className="text-xs leading-5 text-zinc-300">
+          Reviews can take up to 24 hours. We’ll email you once your game has
+          been approved.
+        </p>
+      </div>
+    </div>
   );
 }

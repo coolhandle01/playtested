@@ -11,6 +11,6 @@ export function pulseMessage(state:string,job?:{status?:string;updated_at?:strin
  if(state==="unsupported")return "Automated checks support HTTPS browser-build ZIP links containing index.html at the archive root. This submission's link/platform is not a supported automatic input.";
  if(state==="available")return "Automated technical checks are available for supported builds.";
  if(state==="busy")return "Automated technical checks are available; the worker is busy. Supported builds may queue for later processing.";
- if(state==="disabled"||state==="unavailable")return "Automated technical checks are currently unavailable. You can still submit your game for listing and AI-disclosure review.";
+ if(state==="disabled"||state==="unavailable")return "";
  return "We couldn't confirm automated-check availability. Your submission can still proceed.";
 }

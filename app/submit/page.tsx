@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import type { ChangeEvent, FormEvent, MouseEvent } from "react";
 
 import PulseAvailability from "../components/PulseAvailability";
+import SubmitNextSteps from "./SubmitNextSteps";
 import SubmissionCorrection from "../components/SubmissionCorrection";
 import ScreenshotPicker from "../components/ScreenshotPicker";
 import {uploadScreenshot} from "../components/ScreenshotManager";
@@ -3363,6 +3364,9 @@ export default function SubmitGamePage() {
 
 
 
+            <SubmitNextSteps />
+
+
             <section className="space-y-5">
 
               <div>
@@ -3885,44 +3889,6 @@ export default function SubmitGamePage() {
             </section>
 
 
-
-            <PulseAvailability/>
-            <div className="rounded-xl border border-amber-300/20 bg-amber-300/[0.04] p-5">
-
-              <h3 className="font-semibold text-amber-200">
-
-                What happens next?
-
-              </h3>
-
-
-
-              <p className="mt-2 text-sm leading-6 text-zinc-400">
-
-                Complete submissions start as Pending Review; missing developer details are saved as Needs More Information for you to correct and resubmit. Steam games are matched
-
-                using their Steam App ID. Existing games can be claimed by a
-
-                developer, but claims require review before access is granted.
-
-                For games without Steam, Playtested checks the normalized game
-
-                title and developer name for possible duplicates. A possible
-
-                match can either be claimed or confirmed as a genuinely
-
-                different game. Submitting or claiming a game does not make it
-
-                Verified.
-
-              </p>
-
-            </div>
-
-
-
-
-            
 
             <button type="submit"
 
