@@ -55,7 +55,11 @@ assert.throws(() => estimatePublicRegionStripeFees(1200, { processing_rate_bps: 
 const quoteRoute = await readFile(new URL("../app/api/tester-tips/quote/route.ts", import.meta.url), "utf8");
 const checkoutRoute = await readFile(new URL("../app/api/tester-tips/checkout/route.ts", import.meta.url), "utf8");
 const feedbackUi = await readFile(new URL("../app/components/FeedbackUsefulness.tsx", import.meta.url), "utf8");
-assert.match(quoteRoute, /if \(previewPayoutCountry && selfTestQuoteOnly\)/);
+assert.match(quoteRoute, /adminPreviewRequested = params\.get\("adminPreview"\) === "1"/);
+assert.match(quoteRoute, /if \(previewPayoutCountry && \(selfTestQuoteOnly \|\| adminPreviewRequested\)\)/);
+assert.match(quoteRoute, /adminPreviewRequested && !previewPayoutCountry/);
+assert.match(feedbackUi, /params\.set\("adminPreview", "1"\)/);
+assert.match(feedbackUi, /quoteParams\.set\("adminPreview", "1"\)/);
 assert.match(quoteRoute, /!selfTestQuoteOnly && selfTestQuoteRequested/);
 assert.match(quoteRoute, /estimatedStripeProcessingFeeMinor/);
 assert.match(quoteRoute, /estimatedStripeFxFeeMinor/);

@@ -122,6 +122,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
       currencyOnly: "1",
     });
     params.set("previewPayoutCountry", previewPayoutCountry);
+    if (privateSandboxMode) params.set("adminPreview", "1");
     void fetch("/api/tester-tips/quote?" + params.toString(), { cache: "no-store" })
       .then(async response => {
         const data = await response.json().catch(() => ({}));
@@ -176,10 +177,9 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
         testId,
         cardCountry: cardCountryEstimate,
       });
-      if (tipSelfTestQuoteOnly || privateSandboxMode) {
-        quoteParams.set("selfTest", "1");
-        quoteParams.set("previewPayoutCountry", previewPayoutCountry);
-      }
+      if (tipSelfTestQuoteOnly) quoteParams.set("selfTest", "1");
+      if (tipSelfTestQuoteOnly || privateSandboxMode) quoteParams.set("previewPayoutCountry", previewPayoutCountry);
+      if (privateSandboxMode) quoteParams.set("adminPreview", "1");
       const response = await fetch("/api/tester-tips/quote?" + quoteParams.toString(), { cache: "no-store" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Unable to calculate the fee.");

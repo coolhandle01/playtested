@@ -57,6 +57,7 @@ export async function GET(request: Request) {
   const testId = params.get("testId") ?? "";
   const cardCountry = params.get("cardCountry")?.trim().toUpperCase() ?? "";
   const previewPayoutCountry = params.get("previewPayoutCountry")?.trim().toUpperCase() ?? "";
+  const adminPreviewRequested = params.get("adminPreview") === "1";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(testId)) return NextResponse.json({ error: "Invalid feedback reference." }, { status: 400 });
   if (!currencyOnly && (amount === null || !/^\d+$/.test(amount))) return NextResponse.json({ error: "Enter a valid tip amount." }, { status: 400 });
   const tipAmountPence = amount === null ? null : Number(amount);
@@ -84,7 +85,8 @@ export async function GET(request: Request) {
     const selfTestQuoteRequested = params.get("selfTest") === "1";
     if (campaignError || !campaign || campaign.developer_id !== user.id ||
         (selfTestQuoteOnly && !currencyOnly && !selfTestQuoteRequested) ||
-        (!selfTestQuoteOnly && selfTestQuoteRequested)) {
+        (!selfTestQuoteOnly && selfTestQuoteRequested) ||
+        (adminPreviewRequested && !previewPayoutCountry)) {
       return NextResponse.json({ error: "Only the developer who owns this playtest can calculate its tip." }, { status: 403 });
     }
     if (test.status !== "reviewed" || test.review_outcome !== "accepted" ||
@@ -92,10 +94,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Tips are available only for accepted feedback marked Useful." }, { status: 409 });
     }
 
-    // Only activate the simulation for the developer's own feedback. A
-    // normal quote may carry the default selector value while the UI discovers
-    // whether this is an owner self-test, but it must keep using real account data.
-    if (previewPayoutCountry && selfTestQuoteOnly) {
+    // Admin previews are authorised by the campaign-owner check above and are
+    // always quote-only. They deliberately do not inspect or depend on the real
+    // tester's connected account. Self-test previews retain their existing gate.
+    if (previewPayoutCountry && (selfTestQuoteOnly || adminPreviewRequested)) {
       if (!PUBLIC_REGION_PREVIEW_COUNTRIES.includes(previewPayoutCountry)) {
         return NextResponse.json({ error: "Choose UK, EEA / Europe, USA or Canada for the simulated tester payout location." }, { status: 400 });
       }
