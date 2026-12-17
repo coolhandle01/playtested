@@ -704,7 +704,27 @@ export async function POST(request: Request) {
       : object.object === "payment_intent" ? objectId : null;
     const connectedAccountId = typeof event.account === "string" ? event.account : undefined;
 
-
+    // Sandbox unlock events are signature-verified with the test webhook secret,
+    // then acknowledged without writing to production payment or credit ledgers.
+    if (isTestModePlatformUnlock && metadataUnlockId) {
+      if (event.type === "checkout.session.completed") {
+        const amountMinor = typeof object.amount_total === "number" ? object.amount_total : Number.NaN;
+        const currency = typeof object.currency === "string" ? object.currency.toLowerCase() : "";
+        const metadataAmount = Number(metadata.amount_minor);
+        const metadataCurrency = typeof metadata.currency === "string" ? metadata.currency.toLowerCase() : "";
+        if (
+          object.payment_status !== "paid" ||
+          !Number.isSafeInteger(amountMinor) ||
+          amountMinor <= 0 ||
+          !["gbp", "eur", "usd", "cad"].includes(currency) ||
+          metadataAmount !== amountMinor ||
+          metadataCurrency !== currency
+        ) {
+          throw new Error("Sandbox campaign unlock Checkout completed without the exact quoted total.");
+        }
+      }
+      return NextResponse.json({ received: true, sandbox: true });
+    }
 
     if (event.type === "application_fee.created" || event.type === "application_fee.refunded") {
       // application_fee.refunded carries the parent ApplicationFee, not the
