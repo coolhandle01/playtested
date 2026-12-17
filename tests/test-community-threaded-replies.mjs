@@ -2,7 +2,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 
-const migrationPath = "supabase/migrations/20261218000700_community_threaded_replies.sql";
+const migrationPath = "supabase/migrations/20261217234230_community_threaded_replies.sql";
 const discussionPath = "app/community/[postId]/CommunityDiscussion.tsx";
 const startPlaytestPath = "app/components/StartPlaytest.tsx";
 const checkoutPath = "app/api/developer-reciprocity/checkout/route.ts";
