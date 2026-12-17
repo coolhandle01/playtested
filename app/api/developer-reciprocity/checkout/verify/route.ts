@@ -101,6 +101,20 @@ export async function GET(request: Request) {
     if (linkError) return reply(500, { error: "The selected game could not be verified." });
     if (!link) return reply(403, { error: "This payment return does not match a game in your developer account." });
 
+    // A completed Stripe test session proves that the sandbox checkout works,
+    // but it must never issue a production campaign credit.
+    if (testMode) {
+      return reply(200, {
+        paid: true,
+        amount_minor: amountMinor,
+        currency,
+        card_country_estimate: metadata.card_country_estimate ?? null,
+        game_link_id: gameLinkId,
+        payment_mode: "test",
+        campaign_unlock_granted: false,
+      });
+    }
+
     const { data: completed, error: completeError } = await admin.rpc(
       "complete_developer_reciprocity_unlock_payment",
       {
