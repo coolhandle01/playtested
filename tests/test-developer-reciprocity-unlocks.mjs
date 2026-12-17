@@ -201,9 +201,12 @@ try {
   assert.ok(checkout.includes("No live payment has been started."));
   assert.ok(checkout.includes('import { randomUUID } from "node:crypto"'));
   const sandboxUnlockStart = checkout.indexOf("// Admin test sessions use an ephemeral reference only.");
+  const testModeUnlockStart = checkout.indexOf("if (testMode) {\n      unlockId = randomUUID();", sandboxUnlockStart);
+  const testModeUnlockEnd = checkout.indexOf("} else {", testModeUnlockStart);
   const liveUnlockCreate = checkout.indexOf('"create_developer_reciprocity_unlock_payment"');
-  assert.ok(sandboxUnlockStart >= 0 && liveUnlockCreate > sandboxUnlockStart);
-  const sandboxUnlockSetup = checkout.slice(sandboxUnlockStart, liveUnlockCreate);
+  assert.ok(sandboxUnlockStart >= 0 && testModeUnlockStart > sandboxUnlockStart);
+  assert.ok(testModeUnlockEnd > testModeUnlockStart && liveUnlockCreate > testModeUnlockEnd);
+  const sandboxUnlockSetup = checkout.slice(testModeUnlockStart, testModeUnlockEnd);
   assert.ok(sandboxUnlockSetup.includes("unlockId = randomUUID()"));
   assert.ok(!sandboxUnlockSetup.includes("admin.rpc("));
   assert.ok(checkout.includes("if (!testMode) {\n      const { data: saved, error: saveError }"));
