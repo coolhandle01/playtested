@@ -269,7 +269,7 @@ export default function CommunityDiscussion({
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) {
       setSubmitting(false);
-      window.location.href = `/login?next=${encodeURIComponent(`/community/${post.id}`)}`;
+      window.location.assign(`/login?next=${encodeURIComponent(`/community/${post.id}`)}`);
       return;
     }
 
