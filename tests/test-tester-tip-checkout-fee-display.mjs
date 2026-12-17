@@ -17,8 +17,10 @@ assert.ok(component.includes("tipPresetAmountsPence.map"),
   "quick-tip buttons must use the converted local-currency presets");
 assert.ok(component.includes('formatMoney(tipQuote.tipAmountPence, tipQuote.currency ?? tipCurrency)'),
   "the full quote must format the tester's amount in the currency confirmed by the server");
-assert.match(component, /Estimated Stripe processing and FX/,
-  "the developer quote must show a separate estimated Stripe processing-fee line");
+assert.match(component, /Estimated Stripe card processing fee/,
+  "the developer quote must show the actual estimated Stripe card fee separately");
+assert.match(component, /Processing and FX allowance added to total/,
+  "the developer quote must distinguish the allowance charged from the estimated Stripe fee");
 assert.match(component, /Region where your payment card was issued/,
   "the developer must identify the card country used for the fee estimate");
 const cardRegionOptions = [

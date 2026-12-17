@@ -55,7 +55,7 @@
     "build:qa:pr67": "node scripts/start-pr67-qa.mjs --build",
     "predev": "node scripts/optimize-role-images.mjs",
     "prebuild": "node scripts/optimize-role-images.mjs",
-    "test:tipping-pause": "node tests/test-tester-tip-fees.mjs && node tests/test-tester-tipping-emergency-pause.mjs && node tests/test-tester-tip-payment-reconciliation.mjs",
+    "test:tipping-pause": "node tests/test-tester-tip-fees.mjs && node tests/test-tester-tip-public-region-preview.mjs && node tests/test-tester-tipping-emergency-pause.mjs && node tests/test-tester-tip-payment-reconciliation.mjs",
     "test:adaptive-margin-trial": "node tests/test-adaptive-margin-studio-trial.mjs",
     "test:developer-reciprocity": "node tests/test-developer-reciprocity-unlocks.mjs"
   },

@@ -14,6 +14,7 @@ import { loadTesterTipSettlementCurrency } from "@/lib/tester-tips/settlement-cu
 import { formatMinorAmount, getTesterTipChargeCurrency } from "@/lib/tester-tips/currency.mjs";
 import { getMinimumRetainedMarginQuote } from "@/lib/tester-tips/ecb-fx";
 import { getLocalTipAmountBounds } from "@/lib/tester-tips/local-currency-fees";
+import { estimatePublicRegionStripeFees, getPublicRegionSelfTestProcessingPreviewRule, PUBLIC_REGION_PREVIEW_COUNTRIES } from "@/lib/tester-tips/public-region-preview.mjs";
 
 function getPublicUkSelfTestProcessingPreviewRule(
   payoutCountry: string,
@@ -55,6 +56,7 @@ export async function GET(request: Request) {
   const currencyOnly = params.get("currencyOnly") === "1";
   const testId = params.get("testId") ?? "";
   const cardCountry = params.get("cardCountry")?.trim().toUpperCase() ?? "";
+  const previewPayoutCountry = params.get("previewPayoutCountry")?.trim().toUpperCase() ?? "";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(testId)) return NextResponse.json({ error: "Invalid feedback reference." }, { status: 400 });
   if (!currencyOnly && (amount === null || !/^\d+$/.test(amount))) return NextResponse.json({ error: "Enter a valid tip amount." }, { status: 400 });
   const tipAmountPence = amount === null ? null : Number(amount);
@@ -88,6 +90,112 @@ export async function GET(request: Request) {
     if (test.status !== "reviewed" || test.review_outcome !== "accepted" ||
         test.replacement_at !== null || test.feedback_usefulness !== "useful") {
       return NextResponse.json({ error: "Tips are available only for accepted feedback marked Useful." }, { status: 409 });
+    }
+
+    // Only activate the simulation for the developer's own feedback. A
+    // normal quote may carry the default selector value while the UI discovers
+    // whether this is an owner self-test, but it must keep using real account data.
+    if (previewPayoutCountry && selfTestQuoteOnly) {
+      if (!PUBLIC_REGION_PREVIEW_COUNTRIES.includes(previewPayoutCountry)) {
+        return NextResponse.json({ error: "Choose UK, EEA / Europe, USA or Canada for the simulated tester payout location." }, { status: 400 });
+      }
+      const simulatedCurrency = getTesterTipChargeCurrency(previewPayoutCountry);
+      if (!simulatedCurrency) {
+        return NextResponse.json({ error: "The selected preview region does not have a supported local payout currency." }, { status: 400 });
+      }
+      const marginQuote = await getMinimumRetainedMarginQuote(simulatedCurrency);
+      const { minimumTipMinor, maximumTipMinor } = getLocalTipAmountBounds(
+        simulatedCurrency, marginQuote.fxRate,
+      );
+      if (currencyOnly) {
+        const unbufferedRate = simulatedCurrency === "gbp" ? 1 : marginQuote.fxRate / 1.05;
+        return NextResponse.json({
+          currency: simulatedCurrency,
+          chargeCurrency: simulatedCurrency,
+          settlementCurrency: simulatedCurrency,
+          selfTestQuoteOnly: true,
+          payoutCountry: previewPayoutCountry,
+          simulatedPayoutCountry: true,
+          minimumTipAmountPence: minimumTipMinor,
+          maximumTipAmountPence: maximumTipMinor,
+          presetTipAmountsPence: [500, 1000, 1500].map((gbpMinor) =>
+            Math.max(minimumTipMinor, Math.min(maximumTipMinor, Math.round(gbpMinor * unbufferedRate))),
+          ),
+        }, { headers: { "Cache-Control": "private, no-store" } });
+      }
+      if (tipAmountPence === null || tipAmountPence < minimumTipMinor || tipAmountPence > maximumTipMinor) {
+        return NextResponse.json({
+          error: `Choose a tip between ${formatMinorAmount(minimumTipMinor, simulatedCurrency)} and ${formatMinorAmount(maximumTipMinor, simulatedCurrency)}.`,
+          code: "TIP_AMOUNT_OUT_OF_RANGE",
+          currency: simulatedCurrency,
+          minimumTipAmountPence: minimumTipMinor,
+          maximumTipAmountPence: maximumTipMinor,
+        }, { status: 400, headers: { "Cache-Control": "private, no-store" } });
+      }
+
+      const cardOriginPricing = getTesterTipCardOriginPricingGroup(
+        previewPayoutCountry, cardCountry as TesterTipCardCountryEstimate,
+      );
+      const allowanceRule = getPublicRegionSelfTestProcessingPreviewRule(
+        previewPayoutCountry, simulatedCurrency, simulatedCurrency, cardOriginPricing,
+      );
+      if (!allowanceRule) {
+        return NextResponse.json(
+          { error: "No public pricing benchmark is configured for this exact regional combination." },
+          { status: 503, headers: { "Cache-Control": "private, no-store" } },
+        );
+      }
+      const { data: previewFeeRules, error: previewFeeRulesError } = await admin.rpc("tester_tip_get_fee_rules");
+      if (previewFeeRulesError) throw previewFeeRulesError;
+      const pricing = calculateLocalCurrencyTesterTipPricing({
+        tipAmountMinor: tipAmountPence,
+        payoutCountry: previewPayoutCountry,
+        chargeCurrency: simulatedCurrency,
+        settlementCurrency: simulatedCurrency,
+        cardOriginPricing,
+        cardCountryEstimate: cardCountry,
+        feeRules: (previewFeeRules ?? []) as TesterTipFeeRule[],
+        allowanceRule,
+        previewOnly: true,
+        marginQuote: {
+          minimumRetainedMinor: marginQuote.minimumRetainedMinor,
+          fxRate: marginQuote.fxRate,
+          fxSource: marginQuote.fxSource,
+          referenceDate: marginQuote.fxReferenceDate,
+        },
+      });
+      const estimatedStripeFees = estimatePublicRegionStripeFees(pricing.totalMinor, allowanceRule);
+      return NextResponse.json({
+        tipAmountPence: pricing.tipAmountMinor,
+        platformFeePence: pricing.platformFeeMinor,
+        processingFeeAllowancePence: pricing.processingFeeAllowanceMinor,
+        applicationFeeAmountPence: pricing.applicationFeeMinor,
+        totalAmountPence: pricing.totalMinor,
+        countrySurchargePence: pricing.countrySurchargeMinor,
+        payoutCountry: previewPayoutCountry,
+        simulatedPayoutCountry: true,
+        chargeCurrency: pricing.currency,
+        currency: pricing.currency,
+        settlementCurrency: simulatedCurrency,
+        cardOriginPricing,
+        cardCountryEstimate: cardCountry,
+        processingRateBps: allowanceRule.processing_rate_bps,
+        processingFixedMinor: allowanceRule.processing_fixed_pence,
+        fxRateBps: allowanceRule.fx_rate_bps,
+        fxFixedMinor: allowanceRule.fx_fixed_pence,
+        estimatedStripeProcessingFeeMinor: estimatedStripeFees.processingFeeMinor,
+        estimatedStripeFxFeeMinor: estimatedStripeFees.fxFeeMinor,
+        minimumPlatformRetainedMinor: pricing.minimumPlatformRetainedMinor,
+        minimumPlatformFeePence: pricing.minimumPlatformFeeMinor,
+        minimumMarginFxRate: pricing.minimumMarginFxRate,
+        minimumMarginFxSource: pricing.minimumMarginFxSource,
+        minimumMarginFxReferenceDate: pricing.minimumMarginFxReferenceDate,
+        minimumTipAmountPence: minimumTipMinor,
+        maximumTipAmountPence: maximumTipMinor,
+        pricingPreviewOnly: true,
+        pricingSourceUrl: allowanceRule.public_pricing_source_url,
+        pricingBasis: `${allowanceRule.public_pricing_label}. Indicative public Stripe online card list pricing, not an account-specific Stripe Connect quote. The domestic UK / EEA estimate uses the published premium-card ceiling. This model assumes the charge and connected-account settlement currencies match, so it does not add Stripe's currency-conversion surcharge. Platform-level FX, bank-payout costs, account-specific / negotiated pricing and fixed connected-account fees are not included.`,
+      }, { headers: { "Cache-Control": "private, no-store" } });
     }
 
     const { data: payoutRows, error: payoutError } = await admin.rpc("tester_tip_get_merchant_account", { p_tester_id: test.tester_id });
@@ -272,6 +380,9 @@ export async function GET(request: Request) {
         referenceDate: marginQuote.fxReferenceDate,
       },
     });
+    const estimatedStripeFees = pricingPreviewOnly
+      ? estimatePublicRegionStripeFees(pricing.totalMinor, allowanceRule)
+      : null;
     return NextResponse.json({
       tipAmountPence: pricing.tipAmountMinor,
       platformFeePence: pricing.platformFeeMinor,
@@ -279,6 +390,8 @@ export async function GET(request: Request) {
       applicationFeeAmountPence: pricing.applicationFeeMinor,
       totalAmountPence: pricing.totalMinor,
       countrySurchargePence: pricing.countrySurchargeMinor,
+      estimatedStripeProcessingFeeMinor: estimatedStripeFees?.processingFeeMinor ?? null,
+      estimatedStripeFxFeeMinor: estimatedStripeFees?.fxFeeMinor ?? null,
       payoutCountry: country,
       chargeCurrency: pricing.currency,
       currency: pricing.currency,

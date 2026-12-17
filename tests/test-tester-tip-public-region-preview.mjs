@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { estimatePublicRegionStripeFees, getPublicRegionSelfTestProcessingPreviewRule } from "../lib/tester-tips/public-region-preview.mjs";
+
+const cases = [
+  ["GB", "gbp", "gbp", "domestic", 280, 20],
+  ["GB", "gbp", "gbp", "eea", 250, 20],
+  ["GB", "gbp", "gbp", "international", 315, 20],
+  ["FR", "eur", "eur", "domestic", 280, 25],
+  ["FR", "eur", "eur", "eea", 280, 25],
+  ["FR", "eur", "eur", "uk", 250, 25],
+  ["FR", "eur", "eur", "international", 315, 25],
+  ["US", "usd", "usd", "domestic", 290, 30],
+  ["US", "usd", "usd", "international", 440, 30],
+  ["CA", "cad", "cad", "domestic", 290, 30],
+  ["CA", "cad", "cad", "international", 370, 30],
+];
+
+for (const [country, currency, settlement, origin, rate, fixed] of cases) {
+  const rule = getPublicRegionSelfTestProcessingPreviewRule(
+    country, currency, settlement, origin,
+  );
+  assert.ok(rule, `missing preview rule for ${country}/${origin}`);
+  assert.equal(rule.processing_rate_bps, rate);
+  assert.equal(rule.processing_fixed_pence, fixed);
+  assert.equal(rule.enabled, false);
+  assert.equal(rule.verification_reference, null);
+  assert.equal(rule.fx_rate_bps, 0);
+  assert.equal(rule.fx_fixed_pence, 0);
+  assert.ok(rule.public_pricing_source_url.startsWith("https://stripe.com/"));
+}
+
+assert.equal(getPublicRegionSelfTestProcessingPreviewRule("GB", "gbp", "eur", "domestic"), null);
+assert.equal(getPublicRegionSelfTestProcessingPreviewRule("US", "usd", "usd", "eea"), null);
+assert.equal(getPublicRegionSelfTestProcessingPreviewRule("CA", "cad", "cad", "uk"), null);
+assert.equal(getPublicRegionSelfTestProcessingPreviewRule("DE", "eur", "eur", "domestic"), null);
+const ukDomestic = getPublicRegionSelfTestProcessingPreviewRule("GB", "gbp", "gbp", "domestic");
+const usInternational = getPublicRegionSelfTestProcessingPreviewRule("US", "usd", "usd", "international");
+const caDomestic = getPublicRegionSelfTestProcessingPreviewRule("CA", "cad", "cad", "domestic");
+assert.deepEqual(estimatePublicRegionStripeFees(1204, ukDomestic), {
+  processingFeeMinor: 54,
+  fxFeeMinor: 0,
+});
+assert.deepEqual(estimatePublicRegionStripeFees(1200, usInternational), {
+  processingFeeMinor: 83,
+  fxFeeMinor: 0,
+});
+assert.deepEqual(estimatePublicRegionStripeFees(1293, caDomestic), {
+  processingFeeMinor: 68,
+  fxFeeMinor: 0,
+});
+assert.throws(() => estimatePublicRegionStripeFees(0, ukDomestic));
+assert.throws(() => estimatePublicRegionStripeFees(1200, { processing_rate_bps: -1 }));
+
+const quoteRoute = await readFile(new URL("../app/api/tester-tips/quote/route.ts", import.meta.url), "utf8");
+const checkoutRoute = await readFile(new URL("../app/api/tester-tips/checkout/route.ts", import.meta.url), "utf8");
+const feedbackUi = await readFile(new URL("../app/components/FeedbackUsefulness.tsx", import.meta.url), "utf8");
+assert.match(quoteRoute, /if \(previewPayoutCountry && selfTestQuoteOnly\)/);
+assert.match(quoteRoute, /!selfTestQuoteOnly && selfTestQuoteRequested/);
+assert.match(quoteRoute, /estimatedStripeProcessingFeeMinor/);
+assert.match(quoteRoute, /estimatedStripeFxFeeMinor/);
+assert.match(quoteRoute, /simulatedPayoutCountry: true/);
+assert.match(quoteRoute, /pricingPreviewOnly: true/);
+assert.match(feedbackUi, /Simulated tester payout location/);
+assert.match(feedbackUi, /Admin-only, quote-only simulation/);
+assert.match(feedbackUi, /Estimated Stripe card processing fee/);
+assert.match(feedbackUi, /Processing and FX allowance added to total/);
+assert.match(feedbackUi, /previewPayoutCountry/);
+assert.match(checkoutRoute, /admin_get_tester_tipping_pause_state/);
+assert.match(checkoutRoute, /is_paused/);
+assert.match(checkoutRoute, /test\.tester_id === user\.id/);
+
+console.log("Multi-region quote-only pricing matrix and safety boundary tests passed.");
