@@ -19,8 +19,12 @@ new Function("exports", "require", cardOriginJs)(cardOriginExports, name => {
   throw new Error("Unexpected import " + name);
 });
 
-const { getTesterTipCardOriginPricingGroup, TESTER_TIP_CARD_COUNTRY_ESTIMATES } = cardOriginExports;
+const { getTesterTipCardOriginPricingGroup, getTesterTipDeveloperCurrencyForCardOrigin, TESTER_TIP_CARD_COUNTRY_ESTIMATES } = cardOriginExports;
 assert.deepEqual(TESTER_TIP_CARD_COUNTRY_ESTIMATES, ["GB", "FR", "US", "CA"]);
+assert.equal(getTesterTipDeveloperCurrencyForCardOrigin("GB"), "gbp");
+assert.equal(getTesterTipDeveloperCurrencyForCardOrigin("FR"), "eur");
+assert.equal(getTesterTipDeveloperCurrencyForCardOrigin("US"), "usd");
+assert.equal(getTesterTipDeveloperCurrencyForCardOrigin("CA"), "cad");
 assert.equal(getTesterTipCardOriginPricingGroup("GB", "GB"), "domestic");
 assert.equal(getTesterTipCardOriginPricingGroup("GB", "FR"), "eea",
   "EEA-issued card estimates use the EEA band for UK payout accounts");

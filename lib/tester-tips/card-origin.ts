@@ -33,3 +33,21 @@ export function getTesterTipCardOriginPricingGroup(
   if (cardCountryEstimate === payout) return "domestic";
   return "international";
 }
+
+/**
+ * The only available developer-currency signal at tip time is the selected
+ * card-issuing region. This controls the amount the developer sees and enters;
+ * the actual direct charge remains in the tester's verified local payout
+ * currency, with an explicit conversion in the quote.
+ */
+export function getTesterTipDeveloperCurrencyForCardOrigin(
+  cardCountryEstimate: TesterTipCardCountryEstimate,
+): "gbp" | "eur" | "usd" | "cad" {
+  const currencies: Record<TesterTipCardCountryEstimate, "gbp" | "eur" | "usd" | "cad"> = {
+    GB: "gbp",
+    FR: "eur",
+    US: "usd",
+    CA: "cad",
+  };
+  return currencies[cardCountryEstimate];
+}

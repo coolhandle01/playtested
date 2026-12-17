@@ -35,6 +35,8 @@ jobs:
         run: node tests/test-tester-tip-checkout-fee-display.mjs
       - name: Tester tip supported card-origin pricing groups
         run: node tests/test-tester-tip-card-origin.mjs
+      - name: Tester tip developer currency conversion
+        run: node tests/test-tester-tip-developer-currency.mjs
       - name: Tester tip local currency conversion and minimum margin
         run: node tests/test-tester-tip-local-currency.mjs
       - name: Tester tip ECB FX quote freshness and safety

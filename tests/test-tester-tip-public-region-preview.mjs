@@ -87,11 +87,11 @@ assert.match(quoteRoute, /!adminPreviewAuthorized && selfTestQuoteOnly && !curre
 assert.match(quoteRoute, /!adminPreviewAuthorized && !selfTestQuoteOnly && selfTestQuoteRequested/);
 assert.match(quoteRoute, /selfTestQuoteOnly: selfTestQuoteOnly && !adminPreviewAuthorized/);
 assert.match(quoteRoute, /!profile\?\.roles\?\.includes\("developer"\) && !adminPreviewAuthorized/);
-assert.match(quoteRoute, /if \(!currencyOnly && !TESTER_TIP_CARD_COUNTRY_ESTIMATES\.includes\(cardCountry as TesterTipCardCountryEstimate\)\)/);
+assert.match(quoteRoute, /if \(!TESTER_TIP_CARD_COUNTRY_ESTIMATES\.includes\(cardCountry as TesterTipCardCountryEstimate\)\)/);
 assert.match(quoteRoute, /if \(previewPayoutCountry && \(selfTestQuoteOnly \|\| adminPreviewRequested\)\)/);
 assert.match(quoteRoute, /adminPreviewAuthorized\s*\? await getAdminPreviewMinimumRetainedMarginQuote\(simulatedCurrency\)/);
-assert.match(quoteRoute, /minimumMarginFxReferenceDate: marginQuote\.fxReferenceDate/);
-assert.match(quoteRoute, /minimumMarginFxBufferBps: marginQuote\.fxBufferBps/);
+assert.match(quoteRoute, /minimumMarginFxReferenceDate: developerMarginQuote\.fxReferenceDate/);
+assert.match(quoteRoute, /minimumMarginFxBufferBps: developerMarginQuote\.fxBufferBps/);
 assert.match(ecbFx, /getBundledEcbTesterTipMinimumMarginQuote/);
 assert.match(ecbFx, /BUNDLED_ECB_REFERENCE_DATE = "2026-12-16"/);
 assert.match(ecbFx, /getAdminPreviewMinimumRetainedMarginQuote/);
@@ -112,7 +112,11 @@ assert.match(feedbackUi, /const adminRegionPreviewMode = privateSandboxMode \|\|
 assert.match(feedbackUi, /if \(privateSandboxMode \|\| tipSelfTestQuoteOnly\)/);
 assert.doesNotMatch(feedbackUi, /playtested-preview\.onrender\.com\/api\/tester-tips\/sandbox\/checkout/);
 assert.match(feedbackUi, /currencyOnly: "1"/);
-assert.doesNotMatch(feedbackUi, /cardCountry: cardCountryEstimate,\s*currencyOnly: "1"/);
+assert.match(feedbackUi, /currencyOnly: "1"[\s\S]{0,80}cardCountry: cardCountryEstimate/);
+assert.match(feedbackUi, /developerCurrency: tipCurrency/);
+assert.match(quoteRoute, /getTesterTipDeveloperCurrencyForCardOrigin\(cardCountry as TesterTipCardCountryEstimate\)/);
+assert.match(quoteRoute, /convertDeveloperTipToPayoutCurrency\(tipAmountPence, developerRate, payoutRate\)/);
+assert.match(feedbackUi, /The tester receives the converted amount in/);
 assert.match(ecbFx, /AbortSignal\.timeout\(15000\)/);
 assert.match(ecbFx, /ECB_QUOTES_CACHE_TTL_MS = 6 \* 60 \* 60 \* 1000/);
 assert.match(ecbFx, /ecbQuotesFetchInFlight/);

@@ -481,15 +481,11 @@ export async function POST(request: Request) {
           "line_items[0][price_data][product_data][description]": "The tester receives this full amount.",
           "line_items[0][quantity]": "1",
           "line_items[1][price_data][currency]": chargeCurrency,
-          "line_items[1][price_data][unit_amount]": String(tip.platform_fee_pence),
+          // The processing allowance remains part of the application fee and
+          // the amount charged, but is folded into this single checkout line.
+          "line_items[1][price_data][unit_amount]": String(tip.application_fee_amount_pence),
           "line_items[1][price_data][product_data][name]": "Playtested fee",
           "line_items[1][quantity]": "1",
-          ...(Number(tip.processing_fee_allowance_pence) > 0 ? {
-            "line_items[2][price_data][currency]": chargeCurrency,
-            "line_items[2][price_data][unit_amount]": String(tip.processing_fee_allowance_pence),
-            "line_items[2][price_data][product_data][name]": "Estimated Stripe processing and FX",
-            "line_items[2][quantity]": "1",
-          } : {}),
           "payment_intent_data[application_fee_amount]": String(tip.application_fee_amount_pence),
           "payment_intent_data[metadata][tester_tip_id]": tipId,
           "metadata[tester_tip_id]": tipId,

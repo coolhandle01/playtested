@@ -6,14 +6,25 @@ const checkout = await readFile(new URL("../app/api/tester-tips/checkout/route.t
 const quote = await readFile(new URL("../app/api/tester-tips/quote/route.ts", import.meta.url), "utf8");
 const previewPricing = await readFile(new URL("../lib/tester-tips/pricing.ts", import.meta.url), "utf8");
 const previewAllowance = await readFile(new URL("../lib/tester-tips/processing-allowance.ts", import.meta.url), "utf8");
+const developerCurrencyHelpers = await readFile(new URL("../lib/tester-tips/developer-currency.ts", import.meta.url), "utf8");
 
 assert.ok(quote.includes('if (!currencyOnly && (amount === null || !/^\\d+$/.test(amount)))'),
   "the quote endpoint must accept numeric tip amounts and allow the authenticated currency-only discovery request");
-assert.ok(quote.includes('presetTipAmountsPence: [500, 1000, 1500].map'),
-  "the currency-only response must convert the £5, £10 and £15 presets using the verified FX quote");
-assert.ok(component.includes('currencyOnly: "1"'),
+assert.match(quote, /getTesterTipDeveloperCurrencyForCardOrigin\(cardCountry as TesterTipCardCountryEstimate\)/,
+  "the developer-facing amount currency must follow the selected card-issuing region");
+assert.match(developerCurrencyHelpers, /presetTipAmountsMinor: \[500, 1000, 1500\]/,
+  "developer-facing presets must be based on the GBP reference amounts and converted to the developer display currency");
+assert.match(quote, /getDeveloperTipAmountBounds\(developerRate\)/,
+  "the quote endpoint must apply the developer-currency amount limits");
+assert.match(quote, /convertDeveloperTipToPayoutCurrency\(tipAmountPence, developerRate, payoutRate\)/,
+  "the developer-entered amount must be converted server-side into the tester payout currency before fee calculation");
+assert.match(quote, /tipAmountMinor: payoutTipAmountMinor/,
+  "pricing and settlement must use the tester's local payout-currency amount");
+assert.match(quote, /developerTotalEquivalentPence/,
+  "the quote must provide an indicative total in the developer display currency");
+assert.ok(component.includes('currencyOnly: "1"') && component.includes("cardCountry: cardCountryEstimate"),
   "the tip form must obtain payout currency from the authenticated server endpoint");
-assert.ok(component.includes("tipPresetAmountsPence.map"),
+assert.ok(component.includes("tipPresetAmountsPence.map") && component.includes("tipCurrency.toUpperCase()"),
   "quick-tip buttons must use the converted local-currency presets");
 assert.ok(component.includes('formatMoney(tipQuote.tipAmountPence, tipQuote.currency ?? tipCurrency)'),
   "the full quote must format the tester's amount in the currency confirmed by the server");
@@ -23,10 +34,13 @@ assert.doesNotMatch(component, /Processing and FX allowance added to total/,
   "the duplicate processing and FX allowance row must not appear in the quote breakdown");
 assert.match(component, /Estimated Stripe card processing fee/,
   "the estimated card processing fee must remain visible after removing the duplicate allowance row");
-assert.match(component, /Total you pay/,
-  "the final total must remain visible and include the processing allowance");
+assert.match(component, /Total charged by Stripe/,
+  "the final tester-local charge total must remain visible and include the processing allowance");
 assert.match(component, /Region where your payment card was issued/,
   "the developer must identify the card country used for the fee estimate");
+assert.match(component, /Amounts are shown in \{tipCurrency\.toUpperCase\(\)\} for the developer/);
+assert.match(component, /Stripe Checkout charges in \{tipPayoutCurrency\.toUpperCase\(\)\}/);
+assert.match(component, /Approximate total in \{tipQuote\.developerCurrency\.toUpperCase\(\)\} \(ECB\)/);
 const cardRegionOptions = [
   '<option value="GB">United Kingdom</option>',
   '<option value="FR">EEA / Europe</option>',
@@ -44,20 +58,18 @@ assert.match(component, /cardCountryEstimate/,
   "the selected card country must be sent to the quote and checkout endpoints");
 assert.match(quote, /cardCountry/,
   "the quote endpoint must use the payment card issuing country rather than developer country");
-assert.match(component, /Total you pay/,
-  "the quote must show the full developer checkout total");
+assert.match(component, /Total charged by Stripe/,
+  "the quote must show the full tester-local Stripe charge total");
 assert.match(component, /Tester receives/,
   "the quote must make clear that the tester receives the full tip");
 assert.doesNotMatch(component, /The Playtested fee is calculated in the tester/,
   "the live tip dialog must not disclose Playtested's internal margin or processing-cost explanation");
 assert.doesNotMatch(component, /This estimate uses the tester payout country[\s\S]*?retained margin/,
   "the live quote must not show a further internal processing-cost explanation");
-assert.doesNotMatch(checkout, /line_items\[2\]\[price_data\]\[product_data\]\[description\]/,
-  "Stripe Checkout must keep the estimated processing allowance as a simple line item without an explanatory paragraph");
-assert.match(checkout, /"line_items\[2\]\[price_data\]\[product_data\]\[name\]": "Estimated Stripe processing and FX"/,
-  "Stripe Checkout must show the processing fee as its own line item");
-assert.match(checkout, /"line_items\[2\]\[price_data\]\[unit_amount\]": String\(tip\.processing_fee_allowance_pence\)/,
-  "the processing-fee line must be included in the amount charged to the developer");
+assert.doesNotMatch(checkout, /line_items\[2\]|Estimated Stripe processing and FX/,
+  "Stripe Checkout must not show a separate processing and FX allowance line item");
+assert.match(checkout, /"line_items\[1\]\[price_data\]\[unit_amount\]": String\(tip\.application_fee_amount_pence\)/,
+  "the single Playtested fee line must include the processing allowance while preserving the same total");
 assert.match(checkout, /"payment_intent_data\[application_fee_amount\]": String\(tip\.application_fee_amount_pence\)/,
   "the application fee must include the platform fee and processing allowance");
 assert.match(quote, /accounts\/\$\{encodeURIComponent\(accountId\)\}/,
