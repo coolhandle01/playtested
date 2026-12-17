@@ -249,16 +249,32 @@ function removeFeedbackDraft(accountId: string, testId: string) {
   }
 }
 
-function feedbackRequiredAnswers(draft: FeedbackDraft) {
+function feedbackMissingFields(draft: FeedbackDraft) {
+  const missing = new Set<keyof FeedbackDraft>();
   const scoreValid = (value: string) => /^(10|[1-9])$/.test(value);
   const intentValid = (value: string) => ["definitely", "probably", "maybe", "probably_not", "definitely_not"].includes(value);
   const hours = Number(draft.hoursPlayed);
   const hoursValid = draft.hoursPlayed.trim() !== "" && Number.isFinite(hours) && hours >= 0 && hours <= 1000 && Math.abs(hours * 4 - Math.round(hours * 4)) < 0.000001;
   const textValid = (value: string) => value.trim().length > 0 && value.length <= 5000;
+
+  if (!scoreValid(draft.overallScore)) missing.add("overallScore");
+  if (!intentValid(draft.continuePlaying)) missing.add("continuePlaying");
+  if (!intentValid(draft.recommendGame)) missing.add("recommendGame");
+  if (!scoreValid(draft.gameplayScore)) missing.add("gameplayScore");
+  if (!scoreValid(draft.performanceScore)) missing.add("performanceScore");
+  if (!hoursValid) missing.add("hoursPlayed");
+  if (!textValid(draft.enjoyedMost)) missing.add("enjoyedMost");
+  if (!textValid(draft.frustrations)) missing.add("frustrations");
+  if (!textValid(draft.biggestImprovement)) missing.add("biggestImprovement");
+  return missing;
+}
+
+function feedbackRequiredAnswers(draft: FeedbackDraft) {
+  const missing = feedbackMissingFields(draft);
   return [
-    scoreValid(draft.overallScore), intentValid(draft.continuePlaying), intentValid(draft.recommendGame),
-    scoreValid(draft.gameplayScore), scoreValid(draft.performanceScore), hoursValid,
-    textValid(draft.enjoyedMost), textValid(draft.frustrations), textValid(draft.biggestImprovement),
+    !missing.has("overallScore"), !missing.has("continuePlaying"), !missing.has("recommendGame"),
+    !missing.has("gameplayScore"), !missing.has("performanceScore"), !missing.has("hoursPlayed"),
+    !missing.has("enjoyedMost"), !missing.has("frustrations"), !missing.has("biggestImprovement"),
   ];
 }
 
@@ -280,6 +296,7 @@ function FeedbackForm({
   const [ready, setReady] = useState(false);
   const [draftStatus, setDraftStatus] = useState<"loading" | "empty" | "saved" | "unavailable" | "invalid">("loading");
   const [validationError, setValidationError] = useState("");
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [evidenceAcknowledged, setEvidenceAcknowledged] = useState(false);
   const draftRef = useRef<FeedbackDraft>(emptyFeedbackDraft());
   const unsavedRef = useRef(false);
@@ -291,6 +308,16 @@ function FeedbackForm({
   const answers = feedbackRequiredAnswers(draft);
   const completedAnswers = answers.filter(Boolean).length;
   const errorMessage = validationError || serverError;
+  const missingRequiredFields = feedbackMissingFields(draft);
+  const isMissingRequiredField = (field: keyof FeedbackDraft) =>
+    submitAttempted && missingRequiredFields.has(field);
+  const fieldInputClass = (field: keyof FeedbackDraft) =>
+    `${inputClass} ${isMissingRequiredField(field) ? "border-red-400/80 bg-red-950/20 ring-1 ring-red-400/40 focus:border-red-300" : ""}`;
+  const requiredFieldError = (field: keyof FeedbackDraft) =>
+    isMissingRequiredField(field)
+      ? <span role="alert" className="mt-1 block text-xs font-medium text-red-200">Required. Please complete this field.</span>
+      : null;
+  const requiredBadge = <span className="ml-2 inline-flex items-center rounded-full border border-red-300/40 bg-red-300/10 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-red-200">Required</span>;
 
   useEffect(() => {
     if (initialDraft) {
@@ -364,9 +391,10 @@ function FeedbackForm({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!readyRef.current || submittingRef.current || busy) return;
+    setSubmitAttempted(true);
     const values = draftRef.current;
-    if (feedbackRequiredAnswers(values).some((answered) => !answered)) {
-      setValidationError("Please choose each rating and answer, enter your actual play time, and complete each required written response.");
+    if (feedbackMissingFields(values).size > 0) {
+      setValidationError("Please complete every field marked Required. Missing fields are highlighted below.");
       return;
     }
     if (values.bugsFound.length > 5000 || values.feedback.length > 10000 ||
@@ -400,7 +428,7 @@ function FeedbackForm({
   }
 
   return (
-    <form data-playtested-feedback-form="true" onSubmit={(event) => void handleSubmit(event)} className="w-full space-y-6 rounded-2xl border border-[#77f29b]/25 bg-[#0d100e] p-6 sm:p-8 lg:p-10">
+    <form noValidate data-playtested-feedback-form="true" onSubmit={(event) => void handleSubmit(event)} className="w-full space-y-6 rounded-2xl border border-[#77f29b]/25 bg-[#0d100e] p-6 sm:p-8 lg:p-10">
                                 <div className="flex items-start justify-between gap-4">
                                   <div>
                                     <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#77f29b]">
@@ -469,20 +497,25 @@ function FeedbackForm({
                                   </div>
                                 </div>
 
+                                <div className="rounded-lg border border-red-300/20 bg-red-300/[0.045] px-4 py-3 text-xs leading-5 text-zinc-200">
+                                  <p><span className="mr-2 inline-flex items-center rounded-full border border-red-300/40 bg-red-300/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-red-200">Required</span>Complete every field marked Required before submitting. Optional fields are labelled separately.</p>
+                                </div>
+
                                 <div className="space-y-4">
                                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
                                     1 · Overall experience
                                   </p>
 
                                   <label className="block text-sm font-medium">
-                                    Overall, how was your experience? (1 to 10)
+                                    Overall, how was your experience? (1 to 10) {requiredBadge}
                                     <select
                                       required
                                       value={overallScore}
                                       onChange={(event) =>
                                         updateField("overallScore", event.target.value)
                                       }
-                                      className={inputClass}
+                                      aria-invalid={isMissingRequiredField("overallScore")}
+                                      className={fieldInputClass("overallScore")}
                                     >
                                       <option value="" disabled>Select an answer</option>
                                       {Array.from({ length: 10 }, (_, i) => i + 1).map(
@@ -493,17 +526,19 @@ function FeedbackForm({
                                         )
                                       )}
                                     </select>
+                                  {requiredFieldError("overallScore")}
                                   </label>
 
                                   <label className="block text-sm font-medium">
-                                    Would you continue playing this game?
+                                    Would you continue playing this game? {requiredBadge}
                                     <select
                                       required
                                       value={continuePlaying}
                                       onChange={(event) =>
                                         updateField("continuePlaying", event.target.value)
                                       }
-                                      className={inputClass}
+                                      aria-invalid={isMissingRequiredField("continuePlaying")}
+                                      className={fieldInputClass("continuePlaying")}
                                     >
                                       <option value="" disabled>Select an answer</option>
                                       <option value="definitely">Definitely</option>
@@ -512,17 +547,19 @@ function FeedbackForm({
                                       <option value="probably_not">Probably not</option>
                                       <option value="definitely_not">Definitely not</option>
                                     </select>
+                                  {requiredFieldError("continuePlaying")}
                                   </label>
 
                                   <label className="block text-sm font-medium">
-                                    Would you recommend it to someone who likes this type of game?
+                                    Would you recommend it to someone who likes this type of game? {requiredBadge}
                                     <select
                                       required
                                       value={recommendGame}
                                       onChange={(event) =>
                                         updateField("recommendGame", event.target.value)
                                       }
-                                      className={inputClass}
+                                      aria-invalid={isMissingRequiredField("recommendGame")}
+                                      className={fieldInputClass("recommendGame")}
                                     >
                                       <option value="" disabled>Select an answer</option>
                                       <option value="definitely">Definitely</option>
@@ -531,6 +568,7 @@ function FeedbackForm({
                                       <option value="probably_not">Probably not</option>
                                       <option value="definitely_not">Definitely not</option>
                                     </select>
+                                  {requiredFieldError("recommendGame")}
                                   </label>
                                 </div>
 
@@ -540,14 +578,15 @@ function FeedbackForm({
                                   </p>
 
                                   <label className="block text-sm font-medium">
-                                    Gameplay score (1 to 10)
+                                    Gameplay score (1 to 10) {requiredBadge}
                                     <select
                                       required
                                       value={gameplayScore}
                                       onChange={(event) =>
                                         updateField("gameplayScore", event.target.value)
                                       }
-                                      className={inputClass}
+                                      aria-invalid={isMissingRequiredField("gameplayScore")}
+                                      className={fieldInputClass("gameplayScore")}
                                     >
                                       <option value="" disabled>Select an answer</option>
                                       {Array.from({ length: 10 }, (_, i) => i + 1).map(
@@ -558,17 +597,19 @@ function FeedbackForm({
                                         )
                                       )}
                                     </select>
+                                  {requiredFieldError("gameplayScore")}
                                   </label>
 
                                   <label className="block text-sm font-medium">
-                                    Performance score (1 to 10)
+                                    Performance score (1 to 10) {requiredBadge}
                                     <select
                                       required
                                       value={performanceScore}
                                       onChange={(event) =>
                                         updateField("performanceScore", event.target.value)
                                       }
-                                      className={inputClass}
+                                      aria-invalid={isMissingRequiredField("performanceScore")}
+                                      className={fieldInputClass("performanceScore")}
                                     >
                                       <option value="" disabled>Select an answer</option>
                                       {Array.from({ length: 10 }, (_, i) => i + 1).map(
@@ -579,10 +620,11 @@ function FeedbackForm({
                                         )
                                       )}
                                     </select>
+                                  {requiredFieldError("performanceScore")}
                                   </label>
 
                                   <label className="block text-sm font-medium">
-                                    How long did you actually play?
+                                    How long did you actually play? {requiredBadge}
                                     <div className="relative">
                                       <input
                                         type="number"
@@ -595,7 +637,8 @@ function FeedbackForm({
                                         onChange={(event) =>
                                           updateField("hoursPlayed", event.target.value)
                                         }
-                                        className={`${inputClass} pr-20`}
+                                        aria-invalid={isMissingRequiredField("hoursPlayed")}
+                                      className={`${fieldInputClass("hoursPlayed")} pr-20`}
                                       />
                                       <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-zinc-500">
                                         hours
@@ -604,6 +647,7 @@ function FeedbackForm({
                                     <span className="mt-1 block text-xs text-zinc-500">
                                       Example: 0.5 = 30 minutes
                                     </span>
+                                  {requiredFieldError("hoursPlayed")}
                                   </label>
                                 </div>
 
@@ -613,7 +657,7 @@ function FeedbackForm({
                                   </p>
 
                                   <label className="block text-sm font-medium">
-                                    What did you enjoy most?
+                                    What did you enjoy most? {requiredBadge}
                                     <textarea
                                       required
 
@@ -622,12 +666,14 @@ function FeedbackForm({
                                       onChange={(event) => updateField("enjoyedMost", event.target.value)}
                                       rows={3}
                                       placeholder="What worked particularly well for you?"
-                                      className={inputClass}
+                                      aria-invalid={isMissingRequiredField("enjoyedMost")}
+                                      className={fieldInputClass("enjoyedMost")}
                                     />
+                                  {requiredFieldError("enjoyedMost")}
                                   </label>
 
                                   <label className="block text-sm font-medium">
-                                    What frustrated you or got in the way?
+                                    What frustrated you or got in the way? {requiredBadge}
                                     <textarea
                                       required
 
@@ -636,8 +682,10 @@ function FeedbackForm({
                                       onChange={(event) => updateField("frustrations", event.target.value)}
                                       rows={3}
                                       placeholder="Confusing moments, friction, difficulty spikes, awkward controls, or anything else."
-                                      className={inputClass}
+                                      aria-invalid={isMissingRequiredField("frustrations")}
+                                      className={fieldInputClass("frustrations")}
                                     />
+                                  {requiredFieldError("frustrations")}
                                   </label>
 
                                   <label className="block text-sm font-medium">
@@ -695,7 +743,7 @@ function FeedbackForm({
                                   </p>
 
                                   <label className="block text-sm font-medium">
-                                    What is the single biggest thing you would improve?
+                                    What is the single biggest thing you would improve? {requiredBadge}
                                     <textarea
                                       required
 
@@ -704,8 +752,10 @@ function FeedbackForm({
                                       onChange={(event) => updateField("biggestImprovement", event.target.value)}
                                       rows={3}
                                       placeholder="If the developer changed one thing, what should it be?"
-                                      className={inputClass}
+                                      aria-invalid={isMissingRequiredField("biggestImprovement")}
+                                      className={fieldInputClass("biggestImprovement")}
                                     />
+                                  {requiredFieldError("biggestImprovement")}
                                   </label>
 
                                   <label className="block text-sm font-medium">

@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
 const source = await readFile('app/tester/page.tsx','utf8');
 const ast = ts.createSourceFile('page.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const names = ['emptyFeedbackDraft','feedbackDraftKey','readFeedbackDraft','removeFeedbackDraft',
- 'feedbackRequiredAnswers','claimMatchesGame','getTesterGameGroups','resolveTestAccess'];
+ 'feedbackRequiredAnswers','feedbackMissingFields','claimMatchesGame','getTesterGameGroups','resolveTestAccess'];
 const functions = ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.includes(n.name?.text));
 assert.equal(functions.length,names.length);
 const storage = new Map();
@@ -21,6 +21,34 @@ const valid={...blank,overallScore:'1',gameplayScore:'2',performanceScore:'3',co
 assert.equal(context.feedbackRequiredAnswers(valid).length,9);
 assert.equal(context.feedbackRequiredAnswers(valid).filter(Boolean).length,9);
 assert.equal(context.feedbackRequiredAnswers({...valid,overallScore:''}).filter(Boolean).length,8);
+const allMissing = Array.from(context.feedbackMissingFields(blank)).sort();
+assert.deepEqual(allMissing, [
+  'biggestImprovement','continuePlaying','enjoyedMost','frustrations','gameplayScore',
+  'hoursPlayed','overallScore','performanceScore','recommendGame',
+].sort(), 'A blank review identifies all nine mandatory fields');
+const overallOnly = { ...blank, overallScore: '8' };
+const remainingMissing = Array.from(context.feedbackMissingFields(overallOnly)).sort();
+assert.equal(remainingMissing.length, 8, 'Completing only overall experience still identifies the other eight required answers');
+assert.ok(!remainingMissing.includes('overallScore'), 'A completed overall experience score is no longer marked missing');
+assert.equal(context.feedbackMissingFields(valid).size, 0, 'A complete valid review has no missing required fields');
+
+for (const label of [
+  'Overall, how was your experience? (1 to 10)',
+  'Would you continue playing this game?',
+  'Would you recommend it to someone who likes this type of game?',
+  'Gameplay score (1 to 10)',
+  'Performance score (1 to 10)',
+  'How long did you actually play?',
+  'What did you enjoy most?',
+  'What frustrated you or got in the way?',
+  'What is the single biggest thing you would improve?',
+]) {
+  assert.ok(source.includes(`${label} {requiredBadge}`), `Visible Required marker is present for: ${label}`);
+}
+assert.match(source, /<form noValidate data-playtested-feedback-form=/, 'Custom feedback validation runs so missing fields can be highlighted');
+assert.match(source, /setSubmitAttempted\(true\)/, 'Submitting incomplete feedback enables field highlighting');
+assert.match(source, /aria-invalid=\{isMissingRequiredField\(/, 'Missing fields are exposed as invalid to assistive technology');
+assert.match(source, /Required\. Please complete this field\./, 'Missing fields show a field-level explanation');
 const saved=JSON.stringify({version:1,accountId:'a',testId:'t',values:valid});
 assert.equal(context.readFeedbackDraft(saved,'a','t').gameplayScore,'2');
 assert.throws(()=>context.readFeedbackDraft(saved,'b','t'));
