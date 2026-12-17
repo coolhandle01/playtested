@@ -66,6 +66,7 @@ jobs:
           node tests/test-merge26-security.mjs
           node tests/test-private-playtest-evidence.mjs
           node tests/test-notification-routing.mjs
+          node tests/test-community-threaded-replies.mjs
           node tests/test-game-share.mjs
       - name: Zoho Mail transactional delivery regressions
         if: always()
