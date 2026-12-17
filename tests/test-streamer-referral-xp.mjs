@@ -5,6 +5,11 @@ const migration = await readFile(
   "supabase/migrations/20261217200000_streamer_referral_xp_25.sql",
   "utf8"
 );
+const progressMigration = await readFile(
+  "supabase/migrations/20261217210000_featured_streamer_public_progress.sql",
+  "utf8"
+);
+const progressComponent = await readFile("app/components/FeaturedStreamerProgress.tsx", "utf8");
 
 assert.match(
   migration,
@@ -26,4 +31,8 @@ assert.doesNotMatch(
   /featured_welcome[\s\S]*?set xp_amount/,
   "The 50 XP welcome award is not changed"
 );
-console.log("PASS Featured Streamer referrals award 25 XP for new signups and correct existing referral awards without changing welcome XP.");
+assert.match(progressMigration, /create or replace function public\.get_featured_streamer_progress\(p_slug text\)/i, "Public progress is queried for a specific streamer");
+assert.match(progressMigration, /grant execute on function public\.get_featured_streamer_progress\(text\) to anon, authenticated/i, "Public streamer cards can read aggregate progress");
+assert.match(progressComponent, /rpc\("get_featured_streamer_progress",\{p_slug:slug\}\)/, "Each card requests progress for its own slug");
+assert.doesNotMatch(progressComponent, /get_my_featured_streamer_progress/, "Public cards do not use the signed-in user preview RPC");
+console.log("PASS Featured Streamer referral awards and slug-specific public XP display.");

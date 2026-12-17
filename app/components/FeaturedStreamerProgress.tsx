@@ -10,14 +10,14 @@ export default function FeaturedStreamerProgress({slug}:{slug:string}){
   const [loading,setLoading]=useState(true);
   useEffect(()=>{
     let active=true;
-    void createClient().rpc("get_my_featured_streamer_progress").then(({data,error})=>{
+    void createClient().rpc("get_featured_streamer_progress",{p_slug:slug}).then(({data,error})=>{
       if(!active)return;
       if(!error&&data)setProgress(data as Progress);
       setLoading(false);
     });
     return()=>{active=false;};
-  },[]);
-  if(loading||!progress||(!progress.is_preview&&progress.slug!==slug))return null;
+  },[slug]);
+  if(loading||!progress||progress.slug!==slug)return null;
   const currentLevelFloor=progress.level===1?0:progress.level===2?25:progress.level===3?125:progress.level===4?275:progress.level===5?475:725+(progress.level-6)*250;
   const span=Math.max(1,progress.next_level_xp-currentLevelFloor);
   const percent=Math.max(0,Math.min(100,((progress.xp-currentLevelFloor)/span)*100));
