@@ -40,8 +40,12 @@ assert.match(component, /Total you pay/,
   "the quote must show the full developer checkout total");
 assert.match(component, /Tester receives/,
   "the quote must make clear that the tester receives the full tip");
-assert.match(component, /Stripe confirms the actual card-issuing country, processing fee and conversion charges after payment/,
-  "the quote must explain that Stripe's final card charge is authoritative");
+assert.doesNotMatch(component, /The Playtested fee is calculated in the tester/,
+  "the live tip dialog must not disclose Playtested's internal margin or processing-cost explanation");
+assert.doesNotMatch(component, /This estimate uses the tester payout country[\s\S]*?retained margin/,
+  "the live quote must not show a further internal processing-cost explanation");
+assert.doesNotMatch(checkout, /line_items\[2\]\[price_data\]\[product_data\]\[description\]/,
+  "Stripe Checkout must keep the estimated processing allowance as a simple line item without an explanatory paragraph");
 assert.match(checkout, /"line_items\[2\]\[price_data\]\[product_data\]\[name\]": "Estimated Stripe processing and FX"/,
   "Stripe Checkout must show the processing fee as its own line item");
 assert.match(checkout, /"line_items\[2\]\[price_data\]\[unit_amount\]": String\(tip\.processing_fee_allowance_pence\)/,

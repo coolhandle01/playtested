@@ -488,7 +488,6 @@ export async function POST(request: Request) {
             "line_items[2][price_data][currency]": chargeCurrency,
             "line_items[2][price_data][unit_amount]": String(tip.processing_fee_allowance_pence),
             "line_items[2][price_data][product_data][name]": "Estimated Stripe processing and FX",
-            "line_items[2][price_data][product_data][description]": "Estimated Stripe processing and currency-conversion costs. The tester receives the full tip; unused allowance is returned to the developer.",
             "line_items[2][quantity]": "1",
           } : {}),
           "payment_intent_data[application_fee_amount]": String(tip.application_fee_amount_pence),

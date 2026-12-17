@@ -428,10 +428,8 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
                 <h3 id={"tip-dialog-title-" + testId} className="text-lg font-bold text-white">{privateSandboxMode ? "Private sandbox checkout" : "Recognise great feedback"}</h3>
                 <p className="mt-1 text-sm leading-5 text-zinc-300">Good testers put time and effort into helping you improve your game. A tip is a simple way to thank them and encourage great testers to keep supporting indie developers on Playtested.</p>
                 <p className="mt-1 text-xs leading-5 text-zinc-500">Tipping is optional. Your tester stays anonymous and receives the full tip.</p>
-                {privateSandboxMode ? (
+                {privateSandboxMode && (
                   <p className="mt-2 text-xs leading-5 text-zinc-400">Private Stripe test-mode checkout. The processing amount is an estimate only. No live payment will be taken.</p>
-                ) : (
-                  <p className="mt-2 text-xs leading-5 text-zinc-400">The Playtested fee is calculated in the tester&apos;s payout currency and is designed to retain at least £1.00 equivalent after processing costs. Your checkout also includes estimated Stripe processing and currency-conversion costs. The tester receives the full tip; any unused allowance is returned to you.</p>
                 )}
               </div>
               <button type="button" onClick={() => setTipOpen(false)} disabled={tipCheckoutBusy} aria-label="Close tip dialog" title="Close" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-zinc-400 transition hover:border-white/20 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-50">
@@ -497,7 +495,7 @@ export default function FeedbackUsefulness({ testId, onRatingChange, initialRati
                 <div className="flex justify-between gap-3 text-zinc-400"><span>Playtested fee</span><span className="shrink-0 tabular-nums">{formatMoney(tipQuote.platformFeePence, tipQuote.currency ?? tipCurrency)}</span></div>
                 <div className="flex justify-between gap-3 text-zinc-400"><span>Estimated Stripe processing and FX</span><span className="shrink-0 tabular-nums">{tipQuote.processingFeeAllowancePence == null ? "Awaiting verification" : formatMoney(tipQuote.processingFeeAllowancePence, tipQuote.currency ?? tipCurrency)}</span></div>
                 <div className="flex justify-between gap-3 border-t border-white/10 pt-2 font-bold text-white"><span>Total you pay</span><span className="shrink-0 tabular-nums">{tipQuote.totalAmountPence == null ? "Awaiting verification" : formatMoney(tipQuote.totalAmountPence, tipQuote.currency ?? tipCurrency)}</span></div>
-                {privateSandboxMode ? <p className="border-t border-white/10 pt-2 text-xs leading-5 text-amber-200">{tipQuote.feeVerificationPending ? "Stripe processing rates are still awaiting verification. This is a quote preview only. Payment is disabled until the fee allowance is confirmed." : "Sandbox estimate only. Stripe's final processing charge may differ."}</p> : <p className="border-t border-white/10 pt-2 text-xs leading-5 text-zinc-400">This estimate uses the tester payout country and your selected card region for the processing-fee estimate. Stripe confirms the actual card-issuing country, processing fee and conversion charges after payment. The tester receives the full tip, unused allowance is returned to you, and Playtested targets a retained margin of at least £1 equivalent per successful tip.</p>}
+                {privateSandboxMode && <p className="border-t border-white/10 pt-2 text-xs leading-5 text-amber-200">{tipQuote.feeVerificationPending ? "Stripe processing rates are still awaiting verification. This is a quote preview only. Payment is disabled until the fee allowance is confirmed." : "Sandbox estimate only. Stripe's final processing charge may differ."}</p>}
               </div>
             )}
             {tipError && <p role="alert" className="mt-3 text-xs text-red-300">{tipError}</p>}
