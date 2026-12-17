@@ -183,8 +183,19 @@ try {
   assert.ok(paidMigration.includes("amount_pence integer not null default 699"));
   assert.ok(paidMigration.includes("create_developer_reciprocity_unlock_payment"));
   assert.ok(paidMigration.includes("complete_developer_reciprocity_unlock_payment"));
+  // Admin test checkout is isolated from every live payment path.
   assert.ok(checkout.includes("process.env.STRIPE_SECRET_KEY"));
-  assert.ok(!checkout.includes("STRIPE_RECIPROCITY_TEST_SECRET_KEY"));
+  assert.ok(checkout.includes("process.env.STRIPE_RECIPROCITY_TEST_SECRET_KEY"));
+  assert.ok(checkout.includes('startsWith("sk_test_")'));
+  assert.ok(checkout.includes('startsWith("sk_live_")'));
+  assert.ok(checkout.includes('profile?.role === "admin"'));
+  assert.ok(checkout.includes("reciprocityStatus?.enabled === true"));
+  assert.ok(checkout.includes("if (testMode)"));
+  assert.ok(checkout.includes("if (!testMode)"));
+  assert.ok(checkout.includes("isEnabledAdminTestAccount"));
+  assert.ok(checkout.includes("testMode ? process.env.STRIPE_RECIPROCITY_TEST_SECRET_KEY"));
+  assert.ok(checkout.includes('developer_reciprocity_payment_mode'));
+  assert.ok(checkout.includes("No live payment has been started."));
   assert.ok(checkout.includes('"line_items[0][price_data][currency]": price.currency'));
   assert.ok(checkout.includes('"line_items[0][price_data][unit_amount]": String(price.amountMinor)'));
   assert.ok(checkout.includes("p_amount_pence: price.amountMinor"));
