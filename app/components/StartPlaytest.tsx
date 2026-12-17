@@ -1970,6 +1970,7 @@ function PlaytestManager({
   const [reciprocityLoading, setReciprocityLoading] = useState(true);
   const [reciprocityError, setReciprocityError] = useState("");
   const [hasTesterRole, setHasTesterRole] = useState(false);
+  const [hasAdminRole, setHasAdminRole] = useState(false);
   const [testerRoleLoading, setTesterRoleLoading] = useState(true);
   const [unlockCheckoutLoading, setUnlockCheckoutLoading] = useState(false);
   const [unlockCheckoutError, setUnlockCheckoutError] = useState("");
@@ -2001,6 +2002,13 @@ function PlaytestManager({
       !eligibility.tester_hub_eligible
     );
   const reciprocityUnlockPurchaseAllowed = canPurchaseReciprocityUnlock(eligibility);
+  // The enabled admin account gets a strictly test-mode Checkout route, even
+  // when listing admission is intentionally blocking normal publication.
+  const adminTestCheckoutAllowed = hasAdminRole &&
+    reciprocityStatus?.enabled === true &&
+    !reciprocityStatus.free_campaign_remaining &&
+    reciprocityStatus.available_unlock_count === 0;
+  const showOneTimeCampaignCheckout = reciprocityUnlockPurchaseAllowed || adminTestCheckoutAllowed;
 
   useEffect(() => {
     let active = true;
@@ -2009,18 +2017,25 @@ function PlaytestManager({
       try {
         const { data: userData, error: userError } = await supabase.auth.getUser();
         if (userError || !userData.user) {
-          if (active) setHasTesterRole(false);
+          if (active) {
+            setHasTesterRole(false);
+            setHasAdminRole(false);
+          }
           return;
         }
         const { data: profile, error } = await supabase
           .from("profiles")
-          .select("roles")
+          .select("role, roles")
           .eq("id", userData.user.id)
           .maybeSingle();
         if (!active) return;
         setHasTesterRole(!error && Array.isArray(profile?.roles) && profile.roles.includes("tester"));
+        setHasAdminRole(!error && profile?.role === "admin");
       } catch {
-        if (active) setHasTesterRole(false);
+        if (active) {
+          setHasTesterRole(false);
+          setHasAdminRole(false);
+        }
       } finally {
         if (active) setTesterRoleLoading(false);
       }
@@ -2187,7 +2202,7 @@ function PlaytestManager({
     return () => { active = false; };
   }, [unlockCardCountry]);
 
-  async function startReciprocityUnlockCheckout() {
+  async function startReciprocityUnlockCheckout(testMode = false) {
     if (!gameLinkId || studioId) {
       setUnlockCheckoutError("This campaign unlock is available from your personal My Games workspace.");
       return;
@@ -2202,7 +2217,7 @@ function PlaytestManager({
       const response = await fetch("/api/developer-reciprocity/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gameLinkId, cardCountryEstimate: unlockCardCountry }),
+        body: JSON.stringify({ gameLinkId, cardCountryEstimate: unlockCardCountry, testMode }),
         cache: "no-store",
       });
       const result = await response.json().catch(() => ({}));
@@ -2288,7 +2303,8 @@ function PlaytestManager({
     return () => { active = false; };
   }, [unlockReturnSessionId, gameLinkId]);
 
-  const reciprocityPanel = reciprocityStatus?.enabled && reciprocityStatus.available_unlock_count === 0 ? (
+  const reciprocityPanel = reciprocityStatus?.enabled &&
+    (reciprocityStatus.available_unlock_count === 0 || hasAdminRole) ? (
     <div className="mx-auto w-full max-w-2xl rounded-xl border border-violet-400/45 bg-violet-500/[0.09] p-4 shadow-[0_0_0_1px_rgba(167,139,253,0.12)]">
       <div className="flex items-center gap-2">
         <span aria-hidden="true" className="h-2 w-2 rounded-full bg-violet-300 shadow-[0_0_10px_rgba(196,181,253,0.8)]" />
@@ -2327,10 +2343,19 @@ function PlaytestManager({
         <p className="mt-3 max-w-xl text-xs leading-5 text-emerald-200">
           Your first campaign after activation is free. No payment is needed for this launch.
         </p>
+      ) : reciprocityStatus.available_unlock_count > 0 ? (
+        <p className="mt-3 max-w-xl text-xs leading-5 text-emerald-200">
+          One campaign unlock is available on this account.
+        </p>
       ) : reciprocityLoading || eligibilityLoading ? (
         <p className="mt-3 max-w-xl text-xs leading-5 text-zinc-400">Checking whether this game can use a one-time campaign unlock…</p>
-      ) : reciprocityUnlockPurchaseAllowed ? (
+      ) : showOneTimeCampaignCheckout ? (
         <div className="mt-3 max-w-xl rounded-lg border border-violet-300/25 bg-black/20 p-3">
+          {adminTestCheckoutAllowed && (
+            <p className="mb-3 rounded-md border border-emerald-300/25 bg-emerald-300/[0.06] px-3 py-2 text-xs leading-5 text-emerald-100">
+              Admin sandbox only. This opens Stripe test mode and cannot charge a real card. It does not bypass listing admission or make this game publishable.
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-violet-100">One-time campaign unlock</p>
@@ -2369,10 +2394,14 @@ function PlaytestManager({
               <button
                 type="button"
                 disabled={unlockCheckoutLoading || unlockPriceLoading || !unlockPriceQuote || !gameLinkId || Boolean(studioId) || accountHasActivePlaytest}
-                onClick={() => void startReciprocityUnlockCheckout()}
+                onClick={() => void startReciprocityUnlockCheckout(adminTestCheckoutAllowed)}
                 className="inline-flex min-h-11 w-fit max-w-full flex-none self-start items-center justify-center whitespace-nowrap rounded-lg border border-violet-300/40 bg-violet-300/15 px-4 py-2 text-center text-sm font-semibold text-violet-100 transition hover:bg-violet-300/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {unlockCheckoutLoading ? "Opening Stripe Checkout…" : unlockPriceQuote ? `Pay ${unlockPriceQuote.formattedAmount}` : "Pay campaign unlock"}
+                {unlockCheckoutLoading
+                  ? "Opening Stripe Checkout…"
+                  : adminTestCheckoutAllowed
+                    ? unlockPriceQuote ? `Open test checkout · ${unlockPriceQuote.formattedAmount}` : "Open test checkout"
+                    : unlockPriceQuote ? `Pay ${unlockPriceQuote.formattedAmount}` : "Pay campaign unlock"}
               </button>
             </div>
           </div>

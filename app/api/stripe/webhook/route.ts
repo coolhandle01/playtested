@@ -657,14 +657,31 @@ export async function POST(request: Request) {
   const eventDataForRouting = isRecord(event.data) ? event.data : {};
   const eventObjectForRouting = isRecord(eventDataForRouting.object) ? eventDataForRouting.object : {};
   const eventMetadataForRouting = isRecord(eventObjectForRouting.metadata) ? eventObjectForRouting.metadata : {};
+  const eventObjectIdForRouting = typeof eventObjectForRouting.id === "string" ? eventObjectForRouting.id : "";
   const isPlatformUnlockEvent = typeof eventMetadataForRouting.developer_reciprocity_unlock_id === "string";
-  // Campaign unlocks are platform Checkout Sessions, so verify them with
-  // the same platform webhook secret used for other platform-level Stripe events.
-  const webhookSecret = isPlatformUnlockEvent ||
-      event.type === "application_fee.created" || event.type === "application_fee.refunded" ||
-      event.type === "application_fee.refund.updated"
-    ? process.env.STRIPE_WEBHOOK_SECRET
-    : process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
+  const requestedUnlockMode = typeof eventMetadataForRouting.developer_reciprocity_payment_mode === "string"
+    ? eventMetadataForRouting.developer_reciprocity_payment_mode : "";
+  const isTestModePlatformUnlock = isPlatformUnlockEvent && (
+    requestedUnlockMode === "test" ||
+    (!requestedUnlockMode && eventObjectIdForRouting.startsWith("cs_test_"))
+  );
+  if (
+    isPlatformUnlockEvent &&
+    eventObjectIdForRouting.startsWith("cs_") &&
+    requestedUnlockMode &&
+    ((requestedUnlockMode === "test") !== eventObjectIdForRouting.startsWith("cs_test_"))
+  ) {
+    return NextResponse.json({ error: "Campaign unlock payment mode does not match the Stripe Checkout Session." }, { status: 400 });
+  }
+  // The admin sandbox is verified with its dedicated test-mode signing secret.
+  // Normal platform payments continue to use the production platform secret.
+  const webhookSecret = isTestModePlatformUnlock
+    ? process.env.STRIPE_RECIPROCITY_TEST_WEBHOOK_SECRET
+    : isPlatformUnlockEvent ||
+        event.type === "application_fee.created" || event.type === "application_fee.refunded" ||
+        event.type === "application_fee.refund.updated"
+      ? process.env.STRIPE_WEBHOOK_SECRET
+      : process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
   if (!webhookSecret) {
     return NextResponse.json({ error: "Webhook is not configured." }, { status: 503 });
   }

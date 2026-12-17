@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import SiteHeader from "../../components/SiteHeader";
 import { createClient } from "@/lib/supabase";
@@ -31,12 +32,30 @@ type DiscussionPost = {
 type DiscussionComment = {
   id: number;
   post_id: number;
+  parent_comment_id: number | null;
   user_id: string | null;
   body: string;
   created_at: string;
   author: string;
   isOwner: boolean;
+  isOp: boolean;
 };
+
+type DiscussionCommentNode = DiscussionComment & {
+  children: DiscussionCommentNode[];
+};
+
+function buildCommentTree(comments: DiscussionComment[]): DiscussionCommentNode[] {
+  const buildChildren = (parentId: number | null): DiscussionCommentNode[] =>
+    comments
+      .filter((comment) => comment.parent_comment_id === parentId)
+      .map((comment) => ({
+        ...comment,
+        children: buildChildren(comment.id),
+      }));
+
+  return buildChildren(null);
+}
 
 function formatTime(dateString: string) {
   const date = new Date(dateString);
@@ -65,6 +84,8 @@ export default function CommunityDiscussion({
   const [post, setPost] = useState<DiscussionPost | null>(null);
   const [comments, setComments] = useState<DiscussionComment[]>([]);
   const [commentText, setCommentText] = useState("");
+  const [replyingToId, setReplyingToId] = useState<number | null>(null);
+  const [replyText, setReplyText] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -129,7 +150,7 @@ export default function CommunityDiscussion({
 
     const { data: commentData, error: commentError } = await supabase
       .from("community_comments")
-      .select("id, post_id, user_id, body, created_at")
+      .select("id, post_id, parent_comment_id, user_id, body, created_at")
       .eq("post_id", numericPostId)
       .order("created_at", { ascending: true });
 
@@ -145,6 +166,7 @@ export default function CommunityDiscussion({
         ...comment,
         author: "Community member",
         isOwner: false,
+        isOp: Boolean(postData.user_id && comment.user_id === postData.user_id),
       })
     );
 
@@ -164,16 +186,22 @@ export default function CommunityDiscussion({
 
       const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
 
-      for (const comment of loadedComments) {
-        if (comment.user_id) {
-          const profile = profileById.get(comment.user_id);
-          comment.isOwner = comment.user_id === "1281af8d-0681-4f06-8cfa-9b045b39e883";
-          comment.author = comment.isOwner ? "N" : profile?.display_name || "Community member";
-        }
-      }
+      const enrichedComments = loadedComments.map((comment) => {
+        if (!comment.user_id) return comment;
+        const profile = profileById.get(comment.user_id);
+        const isOwner = comment.user_id === "1281af8d-0681-4f06-8cfa-9b045b39e883";
+        return {
+          ...comment,
+          isOwner,
+          author: isOwner ? "N" : profile?.display_name || "Community member",
+        };
+      });
+      setComments(enrichedComments);
+    } else {
+      setComments(loadedComments);
     }
-
-    setComments(loadedComments);
+    setReplyingToId(null);
+    setReplyText("");
     setLoading(false);
   }, [postId, supabase]);
 
@@ -225,6 +253,118 @@ export default function CommunityDiscussion({
     setSubmitting(false);
   }
 
+  async function submitReply(parentCommentId: number) {
+    const body = replyText.trim();
+    if (!body || !post || submitting) return;
+
+    if (hasSuspiciousSpecialCharacters(body)) {
+      setError(SPECIAL_CHARACTER_HELP);
+      return;
+    }
+
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) {
+      setSubmitting(false);
+      window.location.assign(`/login?next=${encodeURIComponent(`/community/${post.id}`)}`);
+      return;
+    }
+
+    const { error: insertError } = await supabase
+      .from("community_comments")
+      .insert({
+        post_id: post.id,
+        parent_comment_id: parentCommentId,
+        user_id: userData.user.id,
+        body,
+      });
+
+    if (insertError) {
+      setError(`Could not post your reply: ${insertError.message}`);
+      setSubmitting(false);
+      return;
+    }
+
+    setReplyText("");
+    setReplyingToId(null);
+    setNotice("Your reply has been posted. The person you replied to will be notified.");
+    await loadDiscussion();
+    setSubmitting(false);
+  }
+
+  const commentTree = buildCommentTree(comments);
+  const renderCommentTree = (nodes: DiscussionCommentNode[], depth = 0): ReactNode => nodes.map((comment) => (
+    <div key={comment.id} className="space-y-3">
+      <article
+        className="rounded-xl border border-white/[0.08] bg-[#0e110f] p-5"
+        style={{ marginLeft: `${Math.min(depth * 18, 54)}px` }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className={`text-sm font-semibold ${comment.isOwner ? "text-orange-400" : "text-[#77f29b]"}`}>
+              {comment.author}
+            </p>
+            {comment.isOp && <span className="rounded-full border border-orange-300/30 bg-orange-300/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-orange-200">OP</span>}
+          </div>
+          <span className="text-xs text-zinc-600">{formatTime(comment.created_at)}</span>
+        </div>
+        <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-zinc-300">{comment.body}</p>
+        <div className="mt-3">
+          <button
+            type="button"
+            aria-label={`Reply to ${comment.author}`}
+            onClick={() => {
+              setReplyingToId((current) => current === comment.id ? null : comment.id);
+              setReplyText("");
+              setError("");
+            }}
+            className="rounded-md border border-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-[#77f29b]/35 hover:text-[#77f29b]"
+          >
+            Reply
+          </button>
+        </div>
+        {replyingToId === comment.id && (
+          <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
+            <label htmlFor={`reply-${comment.id}`} className="mb-2 block text-xs font-medium text-zinc-300">
+              Reply to {comment.author}
+            </label>
+            <textarea
+              id={`reply-${comment.id}`}
+              value={replyText}
+              onChange={(event) => setReplyText(event.target.value)}
+              rows={3}
+              maxLength={3000}
+              placeholder="Write a reply..."
+              className="w-full rounded-lg border border-white/10 bg-[#090b0a] px-3 py-2.5 text-sm leading-6 text-white outline-none placeholder:text-zinc-600 focus:border-[#77f29b]/50"
+            />
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-zinc-600">{replyText.length}/3000</span>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => { setReplyingToId(null); setReplyText(""); }} className="rounded-md border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:text-white">Cancel</button>
+                <button
+                  type="button"
+                  onClick={() => void submitReply(comment.id)}
+                  disabled={!replyText.trim() || submitting}
+                  className="rounded-md bg-[#77f29b] px-3 py-2 text-xs font-semibold text-[#09100b] transition hover:bg-[#9af8b4] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {submitting ? "Replying..." : "Post reply"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </article>
+      {comment.children.length > 0 && (
+        <div className="space-y-3 border-l border-white/10 pl-3">
+          {renderCommentTree(comment.children, depth + 1)}
+        </div>
+      )}
+    </div>
+  ));
+
   return (
     <main className="min-h-screen bg-[#090b0a] text-zinc-100">
       <SiteHeader />
@@ -268,7 +408,10 @@ export default function CommunityDiscussion({
                   p/{post.community.toLowerCase().replaceAll(" ", "-")}
                 </span>
                 <span>·</span>
-                <span>Posted by <span className={post.isOwner ? "font-semibold text-orange-400" : undefined}>{post.author}</span></span>
+                <span className="flex items-center gap-1.5">
+                  Posted by <span className={post.isOwner ? "font-semibold text-orange-400" : undefined}>{post.author}</span>
+                  <span className="rounded-full border border-orange-300/30 bg-orange-300/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-orange-200">OP</span>
+                </span>
                 <span>·</span>
                 <span>{formatTime(post.created_at)}</span>
               </div>
@@ -342,24 +485,7 @@ export default function CommunityDiscussion({
               </div>
 
               <div className="mt-5 space-y-3">
-                {comments.map((comment) => (
-                  <article
-                    key={comment.id}
-                    className="rounded-xl border border-white/[0.08] bg-[#0e110f] p-5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className={`text-sm font-semibold ${comment.isOwner ? "text-orange-400" : "text-[#77f29b]"}`}>
-                        {comment.author}
-                      </p>
-                      <span className="text-xs text-zinc-600">
-                        {formatTime(comment.created_at)}
-                      </span>
-                    </div>
-                    <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-zinc-300">
-                      {comment.body}
-                    </p>
-                  </article>
-                ))}
+                {renderCommentTree(commentTree)}
 
                 {comments.length === 0 && (
                   <p className="rounded-xl border border-white/[0.08] bg-[#0e110f] p-6 text-sm text-zinc-500">

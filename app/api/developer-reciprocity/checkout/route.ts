@@ -30,12 +30,37 @@ export async function POST(request: Request) {
       return reply(400, { error: "Choose where your payment card was issued." });
     }
 
-    const stripeSecret = process.env.STRIPE_SECRET_KEY;
-    if (!stripeSecret || !/^sk_(?:live|test)_/.test(stripeSecret)) {
-      return reply(503, { error: "Secure Stripe Checkout is not configured. No payment has been started." });
+    const testMode = body?.testMode === true;
+    const admin = createAdminClient();
+    const [{ data: profile, error: profileError }, { data: reciprocityData, error: reciprocityError }] = await Promise.all([
+      admin.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+      supabase.rpc("get_my_developer_reciprocity_status"),
+    ]);
+    if (profileError || reciprocityError) {
+      return reply(503, { error: "Your checkout permissions could not be verified. No payment has been started." });
+    }
+    const reciprocityStatus = Array.isArray(reciprocityData) ? reciprocityData[0] : reciprocityData;
+    const isEnabledAdminTestAccount = profile?.role === "admin" && reciprocityStatus?.enabled === true;
+    if (testMode && !isEnabledAdminTestAccount) {
+      return reply(403, { error: "The admin sandbox checkout is not available for this account. No payment has been started." });
+    }
+    if (isEnabledAdminTestAccount && !testMode) {
+      return reply(403, { error: "This admin account is restricted to Stripe test mode. No live payment has been started." });
+    }
+    if (!testMode && reciprocityStatus?.enabled !== true) {
+      return reply(403, { error: "Paid campaign unlocks are not enabled for this account yet. No payment has been started." });
     }
 
-    const admin = createAdminClient();
+    const stripeSecret = testMode
+      ? process.env.STRIPE_RECIPROCITY_TEST_SECRET_KEY
+      : process.env.STRIPE_SECRET_KEY;
+    if (testMode ? !stripeSecret?.startsWith("sk_test_") : !stripeSecret?.startsWith("sk_live_")) {
+      return reply(503, {
+        error: testMode
+          ? "The dedicated Stripe test-mode key is not configured. No payment has been started."
+          : "Live Stripe Checkout is not configured for this account. No payment has been started.",
+      });
+    }
     const { data: link, error: linkError } = await admin
       .from("game_developer_links")
       .select("id, imported_game_id, approved_game_id, submission_id")
@@ -45,24 +70,28 @@ export async function POST(request: Request) {
     if (linkError) return reply(500, { error: "The selected game could not be verified." });
     if (!link) return reply(404, { error: "That game is not linked to your developer account." });
 
-    // Never take payment for a game that the normal publish path would reject.
-    const { data: eligibilityData, error: eligibilityError } = await supabase.rpc(
-      "get_playtest_eligibility",
-      {
-        p_imported_game_id: link.imported_game_id,
-        p_approved_game_id: link.approved_game_id,
-        p_submission_id: link.submission_id,
-      },
-    );
-    if (eligibilityError) {
-      return reply(503, { error: "We could not confirm that this game can publish. No payment has been started." });
-    }
-    const eligibility = Array.isArray(eligibilityData) ? eligibilityData[0] : eligibilityData;
-    if (!canPurchaseReciprocityUnlock(eligibility)) {
-      const reason = typeof eligibility?.tester_hub_reason === "string"
-        ? eligibility.tester_hub_reason
-        : "This game is not currently eligible to publish a Tester Hub campaign.";
-      return reply(409, { error: reason });
+    // Real purchases remain limited to campaigns the normal publish path accepts.
+    // The admin sandbox may exercise Checkout against a held listing, but it
+    // never bypasses the separate publication checks or uses a live Stripe key.
+    if (!testMode) {
+      const { data: eligibilityData, error: eligibilityError } = await supabase.rpc(
+        "get_playtest_eligibility",
+        {
+          p_imported_game_id: link.imported_game_id,
+          p_approved_game_id: link.approved_game_id,
+          p_submission_id: link.submission_id,
+        },
+      );
+      if (eligibilityError) {
+        return reply(503, { error: "We could not confirm that this game can publish. No payment has been started." });
+      }
+      const eligibility = Array.isArray(eligibilityData) ? eligibilityData[0] : eligibilityData;
+      if (!canPurchaseReciprocityUnlock(eligibility)) {
+        const reason = typeof eligibility?.tester_hub_reason === "string"
+          ? eligibility.tester_hub_reason
+          : "This game is not currently eligible to publish a Tester Hub campaign.";
+        return reply(409, { error: reason });
+      }
     }
 
     // Match My Games: another open or paused campaign on any linked game
@@ -139,10 +168,15 @@ export async function POST(request: Request) {
       "payment_method_types[0]": "card",
       "line_items[0][price_data][currency]": price.currency,
       "line_items[0][price_data][unit_amount]": String(price.amountMinor),
-      "line_items[0][price_data][product_data][name]": "Playtested one-time campaign unlock",
-      "line_items[0][price_data][product_data][description]": `One-time unlock for one additional campaign. Total: ${price.formattedAmount}. Stripe processing costs are covered by Playtested.`,
+      "line_items[0][price_data][product_data][name]": testMode
+        ? "Playtested admin sandbox campaign unlock (test mode)"
+        : "Playtested one-time campaign unlock",
+      "line_items[0][price_data][product_data][description]": testMode
+        ? `Admin-only Stripe test payment. No real money is taken. Quoted total: ${price.formattedAmount}.`
+        : `One-time unlock for one additional campaign. Total: ${price.formattedAmount}. Stripe processing costs are covered by Playtested.`,
       "line_items[0][quantity]": "1",
       "metadata[developer_reciprocity_unlock_id]": unlockId,
+      "metadata[developer_reciprocity_payment_mode]": testMode ? "test" : "live",
       "metadata[developer_user_id]": user.id,
       "metadata[game_link_id]": gameLinkId,
       "metadata[amount_minor]": String(price.amountMinor),
@@ -151,6 +185,7 @@ export async function POST(request: Request) {
       "metadata[fx_source]": price.fxSource,
       "metadata[fx_reference_date]": price.fxReferenceDate ?? "",
       "payment_intent_data[metadata][developer_reciprocity_unlock_id]": unlockId,
+      "payment_intent_data[metadata][developer_reciprocity_payment_mode]": testMode ? "test" : "live",
       "payment_intent_data[metadata][developer_user_id]": user.id,
       "payment_intent_data[metadata][game_link_id]": gameLinkId,
       "payment_intent_data[metadata][amount_minor]": String(price.amountMinor),
@@ -160,7 +195,7 @@ export async function POST(request: Request) {
       expires_at: String(Math.floor(Date.now() / 1000) + 30 * 60),
       success_url: successUrl,
       cancel_url: cancelUrl,
-    }, `playtested-reciprocity-unlock-${unlockId}`);
+    }, `playtested-reciprocity-${testMode ? "test" : "live"}-unlock-${unlockId}`, undefined, stripeSecret);
 
     if (typeof session.id !== "string" || typeof session.url !== "string") {
       throw new Error("Stripe did not return a valid Checkout Session.");
@@ -179,6 +214,7 @@ export async function POST(request: Request) {
       currency: price.currency,
       formattedAmount: price.formattedAmount,
       cardCountryEstimate: price.cardCountryEstimate,
+      paymentMode: testMode ? "test" : "live",
     });
   } catch {
     return reply(500, { error: "Stripe Checkout could not be started. No campaign unlock has been issued." });
