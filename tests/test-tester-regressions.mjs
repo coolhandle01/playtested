@@ -50,6 +50,8 @@ assert.match(source, /<form noValidate data-playtested-feedback-form=/, 'Custom 
 assert.match(source, /setSubmitAttempted\(true\)/, 'Submitting incomplete feedback enables field highlighting');
 assert.match(source, /aria-invalid=\{isMissingRequiredField\(/, 'Missing fields are exposed as invalid to assistive technology');
 assert.match(source, /Required\. Please complete this field\./, 'Missing fields show a field-level explanation');
+assert.match(source, /setValidationError\("Missing fields are highlighted\."\)/, 'Submission summary uses the concise missing-fields message');
+assert.doesNotMatch(source, /Missing fields are highlighted below/, 'Submission summary does not refer to fields being highlighted below');
 assert.match(source, /If you found none, enter None\./, 'The required bugs field explicitly allows a None answer');
 const saved=JSON.stringify({version:1,accountId:'a',testId:'t',values:valid});
 assert.equal(context.readFeedbackDraft(saved,'a','t').gameplayScore,'2');

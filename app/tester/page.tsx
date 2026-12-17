@@ -395,7 +395,7 @@ function FeedbackForm({
     setSubmitAttempted(true);
     const values = draftRef.current;
     if (feedbackMissingFields(values).size > 0) {
-      setValidationError("Please complete every field marked Required. Missing fields are highlighted below.");
+      setValidationError("Missing fields are highlighted.");
       return;
     }
     if (values.bugsFound.length > 5000 || values.feedback.length > 10000 ||
