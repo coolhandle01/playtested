@@ -177,7 +177,9 @@ try {
   assert.ok(regionalMessageMigration.includes("Pay £6.99 for a one-time unlock of one additional campaign."));
   assert.ok(regionalMessageMigration.includes("Use the one-time campaign unlock option to publish one additional campaign."));
   assert.ok(regionalMessageMigration.includes("position(v_new in v_definition) = 0"));
-  assert.ok(ui.includes("rounded to the nearest .99"));
+  assert.ok(!ui.toLowerCase().includes("rounded to the nearest .99"));
+  assert.ok(!ui.toLowerCase().includes("current exchange rate"));
+  assert.ok(!ui.includes("The price is converted from £6.99"));
   assert.ok(ui.includes("Playtested covers Stripe processing costs."));
   assert.ok(!ui.toLowerCase().includes("unlock is coming soon"));
   assert.ok(paidMigration.includes("amount_pence integer not null default 699"));
