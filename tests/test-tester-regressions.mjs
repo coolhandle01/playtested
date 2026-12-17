@@ -17,18 +17,18 @@ vm.runInContext(ts.transpileModule(functions.map(n=>n.getText(ast)).join('\n'),{
 const blank = context.emptyFeedbackDraft();
 assert.equal(blank.overallScore,'');assert.equal(blank.gameplayScore,'');assert.equal(blank.performanceScore,'');
 assert.equal(context.feedbackRequiredAnswers(blank).filter(Boolean).length,0);
-const valid={...blank,overallScore:'1',gameplayScore:'2',performanceScore:'3',continuePlaying:'definitely_not',recommendGame:'probably_not',hoursPlayed:'0',enjoyedMost:'Movement',frustrations:'None',biggestImprovement:'Tutorial'};
-assert.equal(context.feedbackRequiredAnswers(valid).length,9);
-assert.equal(context.feedbackRequiredAnswers(valid).filter(Boolean).length,9);
-assert.equal(context.feedbackRequiredAnswers({...valid,overallScore:''}).filter(Boolean).length,8);
+const valid={...blank,overallScore:'1',gameplayScore:'2',performanceScore:'3',continuePlaying:'definitely_not',recommendGame:'probably_not',hoursPlayed:'0',enjoyedMost:'Movement',frustrations:'None',bugsFound:'None',biggestImprovement:'Tutorial'};
+assert.equal(context.feedbackRequiredAnswers(valid).length,10);
+assert.equal(context.feedbackRequiredAnswers(valid).filter(Boolean).length,10);
+assert.equal(context.feedbackRequiredAnswers({...valid,overallScore:''}).filter(Boolean).length,9);
 const allMissing = Array.from(context.feedbackMissingFields(blank)).sort();
 assert.deepEqual(allMissing, [
-  'biggestImprovement','continuePlaying','enjoyedMost','frustrations','gameplayScore',
+  'biggestImprovement','bugsFound','continuePlaying','enjoyedMost','frustrations','gameplayScore',
   'hoursPlayed','overallScore','performanceScore','recommendGame',
-].sort(), 'A blank review identifies all nine mandatory fields');
+].sort(), 'A blank review identifies all ten mandatory fields');
 const overallOnly = { ...blank, overallScore: '8' };
 const remainingMissing = Array.from(context.feedbackMissingFields(overallOnly)).sort();
-assert.equal(remainingMissing.length, 8, 'Completing only overall experience still identifies the other eight required answers');
+assert.equal(remainingMissing.length, 9, 'Completing only overall experience still identifies the other nine required answers');
 assert.ok(!remainingMissing.includes('overallScore'), 'A completed overall experience score is no longer marked missing');
 assert.equal(context.feedbackMissingFields(valid).size, 0, 'A complete valid review has no missing required fields');
 
@@ -41,6 +41,7 @@ for (const label of [
   'How long did you actually play?',
   'What did you enjoy most?',
   'What frustrated you or got in the way?',
+  'Did you encounter bugs or technical problems?',
   'What is the single biggest thing you would improve?',
 ]) {
   assert.ok(source.includes(`${label} {requiredBadge}`), `Visible Required marker is present for: ${label}`);
@@ -49,6 +50,7 @@ assert.match(source, /<form noValidate data-playtested-feedback-form=/, 'Custom 
 assert.match(source, /setSubmitAttempted\(true\)/, 'Submitting incomplete feedback enables field highlighting');
 assert.match(source, /aria-invalid=\{isMissingRequiredField\(/, 'Missing fields are exposed as invalid to assistive technology');
 assert.match(source, /Required\. Please complete this field\./, 'Missing fields show a field-level explanation');
+assert.match(source, /If you found none, enter None\./, 'The required bugs field explicitly allows a None answer');
 const saved=JSON.stringify({version:1,accountId:'a',testId:'t',values:valid});
 assert.equal(context.readFeedbackDraft(saved,'a','t').gameplayScore,'2');
 assert.throws(()=>context.readFeedbackDraft(saved,'b','t'));

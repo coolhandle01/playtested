@@ -265,6 +265,7 @@ function feedbackMissingFields(draft: FeedbackDraft) {
   if (!hoursValid) missing.add("hoursPlayed");
   if (!textValid(draft.enjoyedMost)) missing.add("enjoyedMost");
   if (!textValid(draft.frustrations)) missing.add("frustrations");
+  if (!textValid(draft.bugsFound)) missing.add("bugsFound");
   if (!textValid(draft.biggestImprovement)) missing.add("biggestImprovement");
   return missing;
 }
@@ -274,7 +275,7 @@ function feedbackRequiredAnswers(draft: FeedbackDraft) {
   return [
     !missing.has("overallScore"), !missing.has("continuePlaying"), !missing.has("recommendGame"),
     !missing.has("gameplayScore"), !missing.has("performanceScore"), !missing.has("hoursPlayed"),
-    !missing.has("enjoyedMost"), !missing.has("frustrations"), !missing.has("biggestImprovement"),
+    !missing.has("enjoyedMost"), !missing.has("frustrations"), !missing.has("bugsFound"), !missing.has("biggestImprovement"),
   ];
 }
 
@@ -689,17 +690,20 @@ function FeedbackForm({
                                   </label>
 
                                   <label className="block text-sm font-medium">
-                                    Did you encounter bugs or technical problems?
+                                    Did you encounter bugs or technical problems? {requiredBadge}
                                     <textarea
+                                      required
                                       value={bugsFound}
                                       onChange={(event) =>
                                         updateField("bugsFound", event.target.value)
                                       }
                                       rows={3}
                                       maxLength={5000}
-                                      placeholder="Describe crashes, glitches or technical issues. Leave blank if you found none."
-                                      className={inputClass}
+                                      placeholder="Describe any crashes, glitches or technical issues. If you found none, enter None."
+                                      aria-invalid={isMissingRequiredField("bugsFound")}
+                                      className={fieldInputClass("bugsFound")}
                                     />
+                                    {requiredFieldError("bugsFound")}
                                   </label>
                                 </div>
 
