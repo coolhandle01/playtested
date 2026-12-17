@@ -77,6 +77,11 @@ const checkoutRoute = await readFile(new URL("../app/api/tester-tips/checkout/ro
 const feedbackUi = await readFile(new URL("../app/components/FeedbackUsefulness.tsx", import.meta.url), "utf8");
 const ecbFx = await readFile(new URL("../lib/tester-tips/ecb-fx.ts", import.meta.url), "utf8");
 assert.match(quoteRoute, /adminPreviewRequested = params\.get\("adminPreview"\) === "1"/);
+assert.match(quoteRoute, /import \{ requireAdmin \} from "@\/lib\/admin-server"/);
+assert.match(quoteRoute, /const adminPreviewAuth = adminPreviewRequested \? await requireAdmin\(\) : null/);
+assert.match(quoteRoute, /adminPreviewRequested && adminPreviewAuth\?\.status !== 200/);
+assert.match(quoteRoute, /campaign\.developer_id !== user\.id && !adminPreviewAuthorized/);
+assert.match(quoteRoute, /!profile\?\.roles\?\.includes\("developer"\) && !adminPreviewAuthorized/);
 assert.match(quoteRoute, /if \(!currencyOnly && !TESTER_TIP_CARD_COUNTRY_ESTIMATES\.includes\(cardCountry as TesterTipCardCountryEstimate\)\)/);
 assert.match(quoteRoute, /if \(previewPayoutCountry && \(selfTestQuoteOnly \|\| adminPreviewRequested\)\)/);
 assert.match(quoteRoute, /adminPreviewRequested && !previewPayoutCountry/);
