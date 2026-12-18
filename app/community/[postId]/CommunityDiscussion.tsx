@@ -38,7 +38,6 @@ type DiscussionComment = {
   created_at: string;
   author: string;
   isOwner: boolean;
-  isOp: boolean;
 };
 
 type DiscussionCommentNode = DiscussionComment & {
@@ -166,7 +165,6 @@ export default function CommunityDiscussion({
         ...comment,
         author: "Community member",
         isOwner: false,
-        isOp: Boolean(postData.user_id && comment.user_id === postData.user_id),
       })
     );
 
@@ -307,7 +305,6 @@ export default function CommunityDiscussion({
             <p className={`text-sm font-semibold ${comment.isOwner ? "text-orange-400" : "text-[#77f29b]"}`}>
               {comment.author}
             </p>
-            {comment.isOp && <span className="rounded-full border border-orange-300/30 bg-orange-300/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-orange-200">OP</span>}
           </div>
           <span className="text-xs text-zinc-600">{formatTime(comment.created_at)}</span>
         </div>
