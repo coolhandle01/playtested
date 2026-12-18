@@ -41,12 +41,17 @@ function CheckIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-4 w-4" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>;
 }
 
+function StreamerIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 1 0-7 0v5.5A3.5 3.5 0 0 0 12 15Z" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8" /></svg>;
+}
+
 export default function AccountPage() {
   const [email, setEmail] = useState("");
   const [emailVerified, setEmailVerified] = useState(false);
   const [roles, setRoles] = useState<UserRole[]>(["player"]);
   const [testerXp, setTesterXp] = useState(0);
   const [developerXp, setDeveloperXp] = useState(0);
+  const [isFeaturedStreamer, setIsFeaturedStreamer] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -66,6 +71,7 @@ export default function AccountPage() {
         setRoles(savedRoles.length > 0 ? savedRoles : ["player"]);
         setTesterXp(profile?.tester_xp ?? 0);
         setDeveloperXp(profile?.developer_xp ?? 0);
+        setIsFeaturedStreamer(Array.isArray(profile?.roles) && profile.roles.includes("featured_streamer"));
       }
       setLoading(false);
     }
@@ -150,6 +156,20 @@ export default function AccountPage() {
                         );
                       })}
                     </div>
+                    {isFeaturedStreamer && (
+                      <div className="relative mt-3 flex min-h-[126px] items-center overflow-hidden rounded-xl border border-violet-400/35 bg-gradient-to-r from-[#111310] via-[#11121a] to-[#17101d] px-5 py-5 sm:px-6">
+                        <div className="absolute inset-0 bg-gradient-to-r from-[#090b0a]/15 via-transparent to-violet-500/[0.06]" />
+                        <div className="relative z-10 flex min-w-0 items-center gap-4">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-violet-300/30 bg-violet-400/10 text-violet-200"><StreamerIcon /></span>
+                          <span className="min-w-0">
+                            <span className="block text-base font-semibold text-white">Streamer</span>
+                            <span className="mt-1 block max-w-xl text-sm leading-5 text-zinc-400">Your channel is featured on Playtested. Connect with players, share your streams and discover indie games to play.</span>
+                            <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-violet-300/35 bg-violet-400/10 px-2.5 py-1 text-xs font-semibold text-violet-200"><StreamerIcon /> Featured streamer</span>
+                          </span>
+                        </div>
+                        <Link href="/featured-streamers" className="relative z-10 ml-auto hidden shrink-0 rounded-lg border border-violet-300/35 px-3 py-2 text-xs font-semibold text-violet-100 transition hover:bg-violet-400/10 sm:inline-flex">View page</Link>
+                      </div>
+                    )}
                     <div className="mt-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
                       <button type="button" onClick={saveRoles} disabled={saving} className="rounded-lg bg-[#77f29b] px-5 py-3 text-sm font-bold text-[#071009] transition hover:bg-[#8af6a8] disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving..." : "Save roles"}</button>
                       {message && <p className="text-sm font-medium text-[#77f29b]">{message}</p>}
