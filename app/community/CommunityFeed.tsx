@@ -30,6 +30,8 @@ type Post = {
   votes: number;
   comments: number;
   tag: string;
+  canEdit: boolean;
+  editedAt: string | null;
 };
 
 type DatabasePost = {
@@ -39,6 +41,7 @@ type DatabasePost = {
   title: string;
   body: string;
   created_at: string;
+  edited_at: string | null;
 };
 
 function formatTime(dateString: string) {
@@ -82,6 +85,10 @@ export default function CommunityPage() {
   const [newTitle, setNewTitle] = useState("");
   const [newBody, setNewBody] = useState("");
   const [creatingPost, setCreatingPost] = useState(false);
+  const [editingPostId, setEditingPostId] = useState<number | null>(null);
+  const [editPostTitle, setEditPostTitle] = useState("");
+  const [editPostBody, setEditPostBody] = useState("");
+  const [savingPostEdit, setSavingPostEdit] = useState(false);
 
   const loadPosts = useCallback(async (reset = true) => {
     const sequence=++loadSequence.current;
@@ -107,7 +114,7 @@ export default function CommunityPage() {
 
       const { data: databasePosts, error: postsError } = await supabase
         .from("community_posts")
-        .select("id, user_id, community, title, body, created_at")
+        .select("id, user_id, community, title, body, created_at, edited_at")
         .order("created_at", { ascending: false })
         .range(pageStart, pageStart + PAGE_SIZE - 1);
 
@@ -219,6 +226,8 @@ export default function CommunityPage() {
           votes: scores[post.id] ?? 0,
           comments: commentCounts[post.id] ?? 0,
           tag: community.replace(/-/g, " "),
+          canEdit: Boolean(user && post.user_id === user.id),
+          editedAt: post.edited_at,
         };
       });
 
@@ -349,6 +358,39 @@ export default function CommunityPage() {
     } finally {
       setCreatingPost(false);
     }
+  }
+
+  async function saveFeedPostEdit(postId: number) {
+    if (savingPostEdit) return;
+    const title = editPostTitle.trim();
+    const body = editPostBody.trim();
+    if (!title || title.length > 150 || !body || body.length > 5000) {
+      setError("Use a title of up to 150 characters and post text of up to 5,000 characters.");
+      return;
+    }
+    if (hasSuspiciousSpecialCharacters(title) || hasSuspiciousSpecialCharacters(body)) {
+      setError(SPECIAL_CHARACTER_HELP);
+      return;
+    }
+    setSavingPostEdit(true);
+    setError("");
+    const { error: saveError } = await createClient().rpc("edit_community_post", {
+      p_post_id: postId,
+      p_title: title,
+      p_body: body,
+    });
+    if (saveError) {
+      setError(saveError.message.includes("POST_EDIT_RATE_LIMIT")
+        ? "This post has reached its limit of three edits per hour. Please try again later."
+        : saveError.message);
+      setSavingPostEdit(false);
+      return;
+    }
+    setEditingPostId(null);
+    setEditPostTitle("");
+    setEditPostBody("");
+    await loadPosts();
+    setSavingPostEdit(false);
   }
 
   const categories = [
@@ -679,26 +721,37 @@ export default function CommunityPage() {
                             <span>·</span>
                             <span className={post.isOwner ? "font-semibold text-orange-400" : undefined}>{post.author}</span>
                             <span>·</span>
-                            <span>{post.time}</span>
+                            <span>{post.time}{post.editedAt && <span className="ml-1.5 text-zinc-500">(edited)</span>}</span>
                             {userId&&<span className={myVote===1?"text-[#77f29b]":myVote===-1?"text-orange-400":"text-zinc-400"}>{votesReady?`Your vote: ${myVote===1?"Up":myVote===-1?"Down":"none"}`:"Your vote: not confirmed"}</span>}
                           </div>
 
-                          {post.id > 0 ? (
-                            <Link
-                              href={`/community/${post.id}`}
-                              className="text-left text-lg font-bold leading-snug transition hover:text-[#77f29b] sm:text-xl"
-                            >
-                              {post.title}
-                            </Link>
+                          {editingPostId === post.id ? (
+                            <div className="mt-3 space-y-3 rounded-xl border border-white/10 bg-[#090d0b] p-4">
+                              <label htmlFor={`edit-post-title-${post.id}`} className="block text-xs font-medium text-zinc-300">Post title</label>
+                              <input id={`edit-post-title-${post.id}`} value={editPostTitle} onChange={(event) => setEditPostTitle(event.target.value)} maxLength={150} className="w-full rounded-lg border border-white/10 bg-[#11151c] px-3 py-2.5 text-sm text-white outline-none focus:border-[#77f29b]/50" />
+                              <label htmlFor={`edit-post-body-${post.id}`} className="block text-xs font-medium text-zinc-300">Post text</label>
+                              <textarea id={`edit-post-body-${post.id}`} value={editPostBody} onChange={(event) => setEditPostBody(event.target.value)} rows={5} maxLength={5000} className="w-full rounded-lg border border-white/10 bg-[#11151c] px-3 py-3 text-sm leading-6 text-white outline-none focus:border-[#77f29b]/50" />
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <span className="text-xs text-zinc-500">Three edits per hour for this post.</span>
+                                <div className="flex gap-2">
+                                  <button type="button" onClick={() => setEditingPostId(null)} className="rounded-md border border-white/10 px-3 py-2 text-xs text-zinc-300">Cancel</button>
+                                  <button type="button" onClick={() => void saveFeedPostEdit(post.id)} disabled={!editPostTitle.trim() || !editPostBody.trim() || savingPostEdit} className="rounded-md bg-[#77f29b] px-4 py-2 text-xs font-semibold text-[#09100b] disabled:opacity-40">{savingPostEdit ? "Saving..." : "Save changes"}</button>
+                                </div>
+                              </div>
+                            </div>
                           ) : (
-                            <span className="text-left text-lg font-bold leading-snug sm:text-xl">
-                              {post.title}
-                            </span>
+                            <>
+                              {post.id > 0 ? (
+                                <Link href={`/community/${post.id}`} className="text-left text-lg font-bold leading-snug transition hover:text-[#77f29b] sm:text-xl">{post.title}</Link>
+                              ) : (
+                                <span className="text-left text-lg font-bold leading-snug sm:text-xl">{post.title}</span>
+                              )}
+                              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-gray-400">{post.body}</p>
+                            </>
                           )}
-
-                          <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-gray-400">
-                            {post.body}
-                          </p>
+                          {post.canEdit && editingPostId !== post.id && (
+                            <button type="button" onClick={() => { setEditingPostId(post.id); setEditPostTitle(post.title); setEditPostBody(post.body); setError(""); }} className="mt-3 rounded-md border border-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-[#77f29b]/35 hover:text-[#77f29b]">Edit post</button>
+                          )}
 
                           {post.id > 0 && <CommunityFeedReactionBar postId={post.id} />}
 

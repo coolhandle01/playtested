@@ -25,8 +25,10 @@ type DiscussionPost = {
   body: string;
   user_id: string | null;
   created_at: string;
+  edited_at: string | null;
   author: string;
   isOwner: boolean;
+  canEdit: boolean;
 };
 
 type DiscussionComment = {
@@ -36,8 +38,10 @@ type DiscussionComment = {
   user_id: string | null;
   body: string;
   created_at: string;
+  edited_at: string | null;
   author: string;
   isOwner: boolean;
+  canEdit: boolean;
 };
 
 type DiscussionCommentNode = DiscussionComment & {
@@ -89,11 +93,19 @@ export default function CommunityDiscussion({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [editingPost, setEditingPost] = useState(false);
+  const [editPostTitle, setEditPostTitle] = useState("");
+  const [editPostBody, setEditPostBody] = useState("");
+  const [editingCommentId, setEditingCommentId] = useState<number | null>(null);
+  const [editCommentBody, setEditCommentBody] = useState("");
   const supabase = createClient();
 
   const loadDiscussion = useCallback(async () => {
     setLoading(true);
     setError("");
+
+    const { data: { user } } = await supabase.auth.getUser();
+    const viewerId = user?.id ?? null;
 
     const numericPostId = Number(postId);
 
@@ -106,7 +118,7 @@ export default function CommunityDiscussion({
 
     const { data: postData, error: postError } = await supabase
       .from("community_posts")
-      .select("id, community, title, body, user_id, created_at")
+      .select("id, community, title, body, user_id, created_at, edited_at")
       .eq("id", numericPostId)
       .maybeSingle();
 
@@ -145,11 +157,12 @@ export default function CommunityDiscussion({
       ...postData,
       author: postAuthor,
       isOwner: postIsOwner,
+      canEdit: Boolean(viewerId && postData.user_id === viewerId),
     });
 
     const { data: commentData, error: commentError } = await supabase
       .from("community_comments")
-      .select("id, post_id, parent_comment_id, user_id, body, created_at")
+      .select("id, post_id, parent_comment_id, user_id, body, created_at, edited_at")
       .eq("post_id", numericPostId)
       .order("created_at", { ascending: true });
 
@@ -165,6 +178,7 @@ export default function CommunityDiscussion({
         ...comment,
         author: "Community member",
         isOwner: false,
+        canEdit: Boolean(viewerId && comment.user_id === viewerId),
       })
     );
 
@@ -293,6 +307,65 @@ export default function CommunityDiscussion({
     setSubmitting(false);
   }
 
+  async function savePostEdit() {
+    if (!post || !post.canEdit || submitting) return;
+    const title = editPostTitle.trim();
+    const body = editPostBody.trim();
+    if (!title || title.length > 150 || !body || body.length > 5000) {
+      setError("Use a title of up to 150 characters and post text of up to 5,000 characters.");
+      return;
+    }
+    if (hasSuspiciousSpecialCharacters(title) || hasSuspiciousSpecialCharacters(body)) {
+      setError(SPECIAL_CHARACTER_HELP);
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    const { error: saveError } = await supabase.rpc("edit_community_post", {
+      p_post_id: post.id,
+      p_title: title,
+      p_body: body,
+    });
+    if (saveError) {
+      setError(saveError.message.includes("POST_EDIT_RATE_LIMIT")
+        ? "You have used this post’s three edits for the last hour. Please try again later."
+        : saveError.message);
+      setSubmitting(false);
+      return;
+    }
+    setEditingPost(false);
+    setNotice("Your post has been updated.");
+    await loadDiscussion();
+    setSubmitting(false);
+  }
+
+  async function saveCommentEdit(commentId: number) {
+    const body = editCommentBody.trim();
+    if (!body || body.length > 3000 || submitting) return;
+    if (hasSuspiciousSpecialCharacters(body)) {
+      setError(SPECIAL_CHARACTER_HELP);
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    const { error: saveError } = await supabase.rpc("edit_community_comment", {
+      p_comment_id: commentId,
+      p_body: body,
+    });
+    if (saveError) {
+      setError(saveError.message);
+      setSubmitting(false);
+      return;
+    }
+    setEditingCommentId(null);
+    setEditCommentBody("");
+    setNotice("Your comment has been updated.");
+    await loadDiscussion();
+    setSubmitting(false);
+  }
+
   const commentTree = buildCommentTree(comments);
   const renderCommentTree = (nodes: DiscussionCommentNode[], depth = 0): ReactNode => nodes.map((comment) => (
     <div key={comment.id} className="space-y-3">
@@ -311,10 +384,27 @@ export default function CommunityDiscussion({
               </span>
             )}
           </div>
-          <span className="text-xs text-zinc-600">{formatTime(comment.created_at)}</span>
+          <span className="text-xs text-zinc-600">{formatTime(comment.created_at)}{comment.edited_at && <span className="ml-1.5 text-zinc-500">(edited)</span>}</span>
         </div>
-        <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-zinc-300">{comment.body}</p>
-        <div className="mt-3">
+        {editingCommentId === comment.id ? (
+          <div className="mt-3 rounded-lg border border-[var(--pt-border)] bg-[var(--pt-surface-panel)] p-3">
+            <label htmlFor={`edit-comment-${comment.id}`} className="mb-2 block text-xs font-medium text-zinc-300">Edit your comment</label>
+            <textarea id={`edit-comment-${comment.id}`} value={editCommentBody} onChange={(event) => setEditCommentBody(event.target.value)} rows={3} maxLength={3000} className="w-full rounded-lg border border-[var(--pt-border)] bg-[var(--pt-surface-input)] px-3 py-2.5 text-sm leading-6 text-white outline-none focus:border-[#77f29b]/50" />
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-xs text-zinc-600">{editCommentBody.length}/3000</span>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => { setEditingCommentId(null); setEditCommentBody(""); }} className="rounded-md border border-white/10 px-3 py-2 text-xs text-zinc-300">Cancel</button>
+                <button type="button" onClick={() => void saveCommentEdit(comment.id)} disabled={!editCommentBody.trim() || submitting} className="rounded-md bg-[#77f29b] px-3 py-2 text-xs font-semibold text-[#09100b] disabled:opacity-40">{submitting ? "Saving..." : "Save edit"}</button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-zinc-300">{comment.body}</p>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {comment.canEdit && editingCommentId !== comment.id && (
+            <button type="button" onClick={() => { setEditingCommentId(comment.id); setEditCommentBody(comment.body); setError(""); }} className="rounded-md border border-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-[#77f29b]/35 hover:text-[#77f29b]">Edit</button>
+          )}
           <button
             type="button"
             aria-label={`Reply to ${comment.author}`}
@@ -415,16 +505,32 @@ export default function CommunityDiscussion({
                   <span className="rounded-full border border-orange-300/30 bg-orange-300/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-orange-200">OP</span>
                 </span>
                 <span>·</span>
-                <span>{formatTime(post.created_at)}</span>
+                <span>{formatTime(post.created_at)}{post.edited_at && <span className="ml-1.5 text-zinc-500">(edited)</span>}</span>
+                {post.canEdit && !editingPost && (
+                  <button type="button" onClick={() => { setEditPostTitle(post.title); setEditPostBody(post.body); setEditingPost(true); setError(""); }} className="ml-auto rounded-md border border-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-[#77f29b]/35 hover:text-[#77f29b]">Edit post</button>
+                )}
               </div>
 
-              <h1 className="mt-5 text-2xl font-bold leading-tight sm:text-3xl">
-                {post.title}
-              </h1>
-
-              <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-zinc-300 sm:text-base">
-                {post.body}
-              </p>
+              {editingPost ? (
+                <div className="mt-5 space-y-3 rounded-xl border border-[var(--pt-border)] bg-[var(--pt-surface-panel)] p-4">
+                  <label htmlFor="edit-post-title" className="block text-xs font-medium text-zinc-300">Post title</label>
+                  <input id="edit-post-title" value={editPostTitle} onChange={(event) => setEditPostTitle(event.target.value)} maxLength={150} className="w-full rounded-lg border border-[var(--pt-border)] bg-[var(--pt-surface-input)] px-3 py-2.5 text-sm text-white outline-none focus:border-[#77f29b]/50" />
+                  <label htmlFor="edit-post-body" className="block text-xs font-medium text-zinc-300">Post text</label>
+                  <textarea id="edit-post-body" value={editPostBody} onChange={(event) => setEditPostBody(event.target.value)} rows={6} maxLength={5000} className="w-full rounded-lg border border-[var(--pt-border)] bg-[var(--pt-surface-input)] px-3 py-3 text-sm leading-6 text-white outline-none focus:border-[#77f29b]/50" />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs text-zinc-500">Up to 3 edits per hour for this post.</span>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => setEditingPost(false)} className="rounded-md border border-white/10 px-3 py-2 text-xs text-zinc-300">Cancel</button>
+                      <button type="button" onClick={() => void savePostEdit()} disabled={!editPostTitle.trim() || !editPostBody.trim() || submitting} className="rounded-md bg-[#77f29b] px-4 py-2 text-xs font-semibold text-[#09100b] disabled:opacity-40">{submitting ? "Saving..." : "Save changes"}</button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <h1 className="mt-5 text-2xl font-bold leading-tight sm:text-3xl">{post.title}</h1>
+                  <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-zinc-300 sm:text-base">{post.body}</p>
+                </>
+              )}
 
               <CommunityPostReactions postId={post.id} />
 

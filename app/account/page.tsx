@@ -14,7 +14,7 @@ const availableRoles = [
   { id: "player", title: "Player", description: "Discover games, read reviews and build your library.", image: "/images/roles/player-role.jpg" },
   { id: "tester", title: "Tester", description: "Playtest games, submit feedback and earn XP.", image: "/images/roles/tester-role.webp" },
   { id: "developer", title: "Game Developer", description: "Submit games, manage playtests and review feedback.", image: "/images/roles/developer-role.webp" },
-  { id: "streamer", title: "Streamer", description: "Share your streams and connect with indie game communities. Featured placement and streamer XP require approval from Playtested.", image: "/images/roles/player-role.jpg" },
+  { id: "streamer", title: "Streamer", description: "Share streams", image: "/images/roles/player-role.jpg" },
 ] as const;
 
 type UserRole = (typeof availableRoles)[number]["id"];
