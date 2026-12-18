@@ -4,10 +4,10 @@ import GameCatalogue from "./components/GameCatalogue";
 import { connection } from "next/server";
 import SiteHeader from "./components/SiteHeader";
 import Link from "next/link";
-import {serializeJsonLd,websiteStructuredData,publicMetadata} from "../lib/seo";
+import {serializeJsonLd,websiteStructuredData,publicMetadata,SITE_TITLE} from "../lib/seo";
 import { homepageCatalogueSeed } from "@/lib/homepage-catalogue";
 export const metadata=publicMetadata(
-  "Playtested | Indie games. Better feedback.",
+  SITE_TITLE,
   "Discover games worth playing. Help indie developers make them better.",
   "/",
 );

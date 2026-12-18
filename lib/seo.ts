@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 // Local previews set NEXT_PUBLIC_SITE_ORIGIN so production-mode `next start`
 // mutations keep their same-origin checks. Production leaves it unset.
 export const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_ORIGIN || "https://playtested.co.uk";
-export const SITE_TITLE = "Playtested | Indie games. Better feedback.";
+export const SITE_TITLE = "Playtested | Indie Game Playtesting & Feedback";
 export const SITE_DESCRIPTION = "Discover games worth playing. Help indie developers make them better.";
 const image = {url:"/images/playtested-social-preview.png",width:1200,height:630,alt:"Playtested - indie games, better feedback"};
 
@@ -34,7 +34,7 @@ export function websiteStructuredData() {
         "@type": "WebSite",
         "@id": `${SITE_ORIGIN}/#website`,
         name: "Playtested",
-        alternateName: ["Playtested Indie Games", "playtested.co.uk"],
+        alternateName: ["Playtested Indie Games"],
         url: `${SITE_ORIGIN}/`,
         description: SITE_DESCRIPTION,
         inLanguage: "en-GB",
