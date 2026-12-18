@@ -20,6 +20,7 @@ assert.match(callback, /allowedRoles/);
 assert.match(callback, /player/);
 assert.match(callback, /tester/);
 assert.match(callback, /developer/);
+assert.match(callback, /streamer/);
 assert.match(callback, /update_my_roles/);
 assert.match(callback, /getSafeNextPath/);
 

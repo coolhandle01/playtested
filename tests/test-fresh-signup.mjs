@@ -71,15 +71,17 @@ if(process.argv[2]==='diagnose') {
   const progress=await signed.rpc('get_my_testing_progress');assert.equal(progress.error,null);assert.equal(progress.data.rank,0);
   const forbidden=await signed.rpc('get_quality_review_queue');assert.ok(forbidden.error);assert.match(forbidden.error.message,/Admin access required/i);
   pass('Fresh confirmed tester has own progress access and no admin access');
-  for(const [label,roles,expected]of [['developer',['developer'],['developer']],['multiple',['player','tester','developer'],['developer','player','tester']],['invalid-admin',['admin','service_role'],['player']]]) {
+  for(const [label,roles,expected]of [['developer',['developer'],['developer']],['streamer',['streamer'],['streamer']],['multiple',['player','tester','developer'],['developer','player','tester']],['invalid-admin',['admin','service_role'],['player']]]) {
    const caseEmail=`fresh-${label}-${Date.now()}@example.test`;
    const c=client();const result=await c.auth.signUp({email:caseEmail,password,options:{data:{signup_roles:roles,role:'admin'}}});assert.equal(result.error,null);assert.ok(result.data.user);
    const p=await admin.from('profiles').select('role,roles').eq('id',result.data.user.id).single();assert.equal(p.error,null);assert.equal(p.data.role,'user');assert.deepEqual([...p.data.roles].sort(),[...expected].sort());
+   if(label==='streamer') { assert.ok(!p.data.roles.includes('featured_streamer'),'Self-selected Streamer must not grant Featured Streamer approval'); }
    const pre=await c.rpc('get_my_testing_progress');assert.ok(pre.error);
    pass(`Automatic ${label} onboarding filters metadata and grants no unconfirmed API access`);
    const verified=await fetch(await confirmationFor(caseEmail),{redirect:'manual'});assert.equal(verified.status,303);
    const signedIn=await c.auth.signInWithPassword({email:caseEmail,password});assert.equal(signedIn.error,null);
    const own=await c.from('profiles').select('roles,role').eq('id',result.data.user.id).single();assert.equal(own.error,null);assert.equal(own.data.role,'user');
+   if(label==='streamer') { assert.deepEqual([...own.data.roles].sort(),['streamer']); const streamerProgress=await c.rpc('get_my_featured_streamer_progress'); assert.equal(streamerProgress.error,null); assert.equal(streamerProgress.data,null,'Self-selected Streamer must not receive featured progress'); }
    const adminDenied=await c.rpc('get_quality_review_queue');assert.ok(adminDenied.error);assert.match(adminDenied.error.message,/Admin access required/i);
    if(label==='developer') {
     const submission=await c.from('game_submissions').insert({developer_id:result.data.user.id,title:'Fresh developer onboarding rehearsal',developer_name:'Fresh local developer',genre:'Action',description:'Synthetic isolated signup access check',game_link:'https://example.test/build',ai_type:'Unknown'}).select('id').single();assert.equal(submission.error,null);

@@ -7,16 +7,17 @@ import { authDestination, getSafeNextPath } from "../../lib/auth-navigation";
 import Link from "next/link";
 import GoogleSignInButton from "./GoogleSignInButton";
 
-type SignupRole = "player" | "tester" | "developer";
+type SignupRole = "player" | "tester" | "developer" | "streamer";
 
 const roleOptions: { value: SignupRole; label: string; description: string }[] = [
   { value: "player", label: "Player", description: "Discover Games" },
   { value: "tester", label: "Tester", description: "Playtest Games and Earn XP" },
   { value: "developer", label: "Game Developer", description: "Submit and Manage Games" },
+  { value: "streamer", label: "Streamer", description: "Share your streams and connect with indie games. Featured placement and streamer XP require approval from Playtested." },
 ];
 
 function isSignupRole(value: string | null): value is SignupRole {
-  return value === "player" || value === "tester" || value === "developer";
+  return value === "player" || value === "tester" || value === "developer" || value === "streamer";
 }
 
 const subscribeToHydration = () => () => {};
@@ -267,7 +268,7 @@ function LoginForm({initialSearch}: {initialSearch: string}) {
           {nextPath.startsWith("/playtest/") && <div className="mt-5 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-4"><p className="text-sm font-semibold text-emerald-300">Community playtest invitation</p><p className="mt-1 text-xs leading-5 text-slate-400">After you sign in or confirm your new account, you&apos;ll return directly to the playtest.</p></div>}
 
           <form onSubmit={handleSubmit} aria-busy={loading} className="mt-8 space-y-5">
-            {mode === "signup" && <fieldset className="space-y-3"><legend className="mb-3 text-sm font-medium">Your Roles</legend>{roleOptions.map((role) => { const checked = signupRoles.includes(role.value); return <label key={role.value} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition ${checked ? "border-emerald-400 bg-emerald-400/5" : "border-slate-700 hover:border-slate-500"}`}><input type="checkbox" disabled={loading} checked={checked} onChange={() => toggleRole(role.value)} className="mt-1 h-4 w-4 accent-emerald-400"/><span className="block text-sm font-semibold">{role.label} - {role.description}</span></label>; })}<p className="text-xs text-slate-500">Select one, two or all three roles. You can take part in multiple areas of Playtested.</p></fieldset>}
+            {mode === "signup" && <fieldset className="space-y-3"><legend className="mb-3 text-sm font-medium">Your Roles</legend>{roleOptions.map((role) => { const checked = signupRoles.includes(role.value); return <label key={role.value} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition ${checked ? "border-emerald-400 bg-emerald-400/5" : "border-slate-700 hover:border-slate-500"}`}><input type="checkbox" disabled={loading} checked={checked} onChange={() => toggleRole(role.value)} className="mt-1 h-4 w-4 accent-emerald-400"/><span className="block text-sm font-semibold">{role.label} - {role.description}</span></label>; })}<p className="text-xs text-slate-500">Select any roles that apply. Choosing Streamer records your interest only; Featured Streamer status and streamer XP require approval from Playtested.</p></fieldset>}
 
             {mode === "signup" && <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-700 bg-slate-950/40 p-4"><input type="checkbox" required disabled={loading} checked={ageConfirmed} onChange={(e) => { setAgeConfirmed(e.target.checked); setMessage(""); }} className="mt-1 h-4 w-4 accent-emerald-400"/><span className="text-sm leading-6 text-slate-300">I confirm that I am <strong className="text-white">18 or over</strong> and agree to the <Link href="/terms" className="text-emerald-300 underline underline-offset-4">Terms</Link> and acknowledge the <Link href="/privacy" className="text-emerald-300 underline underline-offset-4">Privacy Notice</Link>.</span></label>}
 

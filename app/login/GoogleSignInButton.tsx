@@ -3,7 +3,7 @@
 import { createClient } from "../../lib/supabase";
 import { getSafeNextPath } from "../../lib/auth-navigation";
 
-type SignupRole = "player" | "tester" | "developer";
+type SignupRole = "player" | "tester" | "developer" | "streamer";
 
 type Props = {
   mode: "login" | "signup";

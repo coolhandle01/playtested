@@ -32,6 +32,7 @@ jobs:
           node tests/test-public-catalogue-batching.mjs
           node tests/test-homepage-catalogue-build.mjs
           node tests/test-account-streamer-role.mjs
+          node tests/test-login-streamer-signup.mjs
       - name: Developer reciprocity paid unlock and launch allowance
         run: npm run test:developer-reciprocity
       - name: Adaptive Margin studio trial policy

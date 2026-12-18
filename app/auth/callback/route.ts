@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "../../../lib/supabase-server";
 import { confirmationFailurePath, getSafeNextPath } from "../../../lib/auth-navigation";
 
-const allowedRoles = new Set(["player", "tester", "developer"]);
+const allowedRoles = new Set(["player", "tester", "developer", "streamer"]);
 
 function getSignupRoles(value: string | null): string[] {
   if (!value) return [];
