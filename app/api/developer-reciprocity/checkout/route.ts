@@ -32,6 +32,8 @@ export async function POST(request: Request) {
     }
 
     const testMode = body?.testMode === true;
+    const adminPreview = body?.adminPreview === true;
+    if (testMode && adminPreview) return reply(400, { error: "Choose either sandbox testing or the live admin preview, not both." });
     const admin = createAdminClient();
     const [{ data: profile, error: profileError }, { data: reciprocityData, error: reciprocityError }] = await Promise.all([
       admin.from("profiles").select("role").eq("id", user.id).maybeSingle(),
@@ -44,6 +46,9 @@ export async function POST(request: Request) {
     const isEnabledAdminTestAccount = profile?.role === "admin" && reciprocityStatus?.enabled === true;
     if (testMode && !isEnabledAdminTestAccount) {
       return reply(403, { error: "The admin sandbox checkout is not available for this account. No payment has been started." });
+    }
+    if (adminPreview && !isEnabledAdminTestAccount) {
+      return reply(403, { error: "The live checkout preview is restricted to enabled admin test accounts. No payment has been started." });
     }
     // Admins can complete a real campaign unlock through the same live route
     // as other developers. Sandbox sessions remain explicit and test-key-only.
@@ -73,10 +78,10 @@ export async function POST(request: Request) {
     if (linkError) return reply(500, { error: "The selected game could not be verified." });
     if (!link) return reply(404, { error: "That game is not linked to your developer account." });
 
-    // Real purchases remain limited to campaigns the normal publish path accepts.
-    // The admin sandbox may exercise Checkout against a held listing, but it
-    // never bypasses the separate publication checks or uses a live Stripe key.
-    if (!testMode) {
+    // Ordinary live purchases remain limited to campaigns the normal publish path accepts.
+    // The live admin preview below is restricted to enabled admin test accounts and
+    // skips only the listing/active-campaign checks needed to inspect Checkout.
+    if (!testMode && !adminPreview) {
       const { data: eligibilityData, error: eligibilityError } = await supabase.rpc(
         "get_playtest_eligibility",
         {
@@ -97,35 +102,40 @@ export async function POST(request: Request) {
       }
     }
 
-    // Match My Games: another open or paused campaign on any linked game
-    // blocks publishing, so block Checkout before charging in that state too.
-    const { data: linkedGames, error: linkedGamesError } = await admin
-      .from("game_developer_links")
-      .select("id, imported_game_id, approved_game_id, submission_id")
-      .eq("developer_id", user.id);
-    if (linkedGamesError) {
-      return reply(503, { error: "We could not confirm your other campaign activity. No payment has been started." });
-    }
-    const { data: activeCampaigns, error: activeCampaignsError } = await admin
-      .from("community_playtests")
-      .select("studio_link_id, imported_game_id, approved_game_id, submission_id, status")
-      .eq("developer_id", user.id)
-      .in("status", ["open", "paused"]);
-    if (activeCampaignsError) {
-      return reply(503, { error: "We could not confirm your other campaign activity. No payment has been started." });
-    }
-    const hasOtherActiveCampaign = (activeCampaigns ?? []).some((campaign) =>
-      (linkedGames ?? []).some((game) =>
-        (campaign.studio_link_id && campaign.studio_link_id === game.id) ||
-        (!campaign.studio_link_id && (
-          (!!game.imported_game_id && campaign.imported_game_id === game.imported_game_id) ||
-          (!!game.approved_game_id && campaign.approved_game_id === game.approved_game_id) ||
-          (!!game.submission_id && campaign.submission_id === game.submission_id)
-        ))
-      )
-    );
-    if (hasOtherActiveCampaign) {
-      return reply(409, { error: "Close your other active playtest before paying for another campaign unlock. No payment has been started." });
+    // Real developers cannot pay while another linked game has an active campaign.
+    // The enabled admin preview skips this operational guard so legacy test data
+    // does not prevent inspection of the real Stripe Checkout page.
+    if (!adminPreview) {
+      const { data: linkedGames, error: linkedGamesError } = await admin
+        .from("game_developer_links")
+        .select("id, imported_game_id, approved_game_id, submission_id")
+        .eq("developer_id", user.id);
+      if (linkedGamesError) {
+        return reply(503, { error: "We could not confirm your other campaign activity. No payment has been started." });
+      }
+      const { data: activeCampaigns, error: activeCampaignsError } = await admin
+        .from("community_playtests")
+        .select("studio_link_id, imported_game_id, approved_game_id, submission_id, status")
+        .eq("developer_id", user.id)
+        .in("status", ["open", "paused"]);
+      if (activeCampaignsError) {
+        return reply(503, { error: "We could not confirm your other campaign activity. No payment has been started." });
+      }
+      const hasOtherActiveCampaign = (activeCampaigns ?? []).some((campaign) =>
+        (linkedGames ?? []).some((game) =>
+          (campaign.studio_link_id && campaign.studio_link_id === game.id) ||
+          (!campaign.studio_link_id && (
+            (!!game.imported_game_id && campaign.imported_game_id === game.imported_game_id) ||
+            (!!game.approved_game_id && campaign.approved_game_id === game.approved_game_id) ||
+            (!!game.submission_id && campaign.submission_id === game.submission_id)
+          ))
+        )
+      );
+      if (hasOtherActiveCampaign) {
+        return reply(409, { error: "Close your other active playtest before paying for another campaign unlock. No payment has been started." });
+      }
+  
+  
     }
 
     const origin = request.headers.get("origin");
@@ -185,6 +195,7 @@ export async function POST(request: Request) {
       "line_items[0][quantity]": "1",
       "metadata[developer_reciprocity_unlock_id]": unlockId,
       "metadata[developer_reciprocity_payment_mode]": testMode ? "test" : "live",
+      "metadata[developer_reciprocity_admin_preview]": adminPreview ? "true" : "false",
       "metadata[developer_user_id]": user.id,
       "metadata[game_link_id]": gameLinkId,
       "metadata[amount_minor]": String(price.amountMinor),
@@ -194,6 +205,7 @@ export async function POST(request: Request) {
       "metadata[fx_reference_date]": price.fxReferenceDate ?? "",
       "payment_intent_data[metadata][developer_reciprocity_unlock_id]": unlockId,
       "payment_intent_data[metadata][developer_reciprocity_payment_mode]": testMode ? "test" : "live",
+      "payment_intent_data[metadata][developer_reciprocity_admin_preview]": adminPreview ? "true" : "false",
       "payment_intent_data[metadata][developer_user_id]": user.id,
       "payment_intent_data[metadata][game_link_id]": gameLinkId,
       "payment_intent_data[metadata][amount_minor]": String(price.amountMinor),

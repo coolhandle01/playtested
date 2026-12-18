@@ -2002,12 +2002,24 @@ function PlaytestManager({
       !eligibility.tester_hub_eligible
     );
   const reciprocityUnlockPurchaseAllowed = canPurchaseReciprocityUnlock(eligibility);
-  // The paid route is available only when reciprocity is the sole publication
-  // blocker. Admin accounts follow the same live eligibility checks as developers.
+  // Normal paid checkout is available only when reciprocity is the sole publication
+  // blocker. The enabled admin test account has a separately gated preview path.
+  // It may inspect the real regional Checkout even
+  // when its controlled legacy game is not admitted for public launch. This is
+  // preview-only UI; the server keeps this path restricted to enabled admins.
+  const adminCheckoutPreviewOnly =
+    hasAdminRole &&
+    reciprocityStatus?.enabled === true &&
+    reciprocityStatus.published_campaigns_since_activation > 0 &&
+    reciprocityStatus.available_unlock_count === 0 &&
+    !eligibilityLoading &&
+    !eligibilityError &&
+    eligibility !== null &&
+    !reciprocityUnlockPurchaseAllowed;
   const showOneTimeCampaignCheckout =
     reciprocityStatus?.enabled === true &&
     reciprocityStatus.published_campaigns_since_activation > 0 &&
-    reciprocityUnlockPurchaseAllowed;
+    (reciprocityUnlockPurchaseAllowed || adminCheckoutPreviewOnly);
 
   useEffect(() => {
     let active = true;
@@ -2201,7 +2213,7 @@ function PlaytestManager({
     return () => { active = false; };
   }, [unlockCardCountry]);
 
-  async function startReciprocityUnlockCheckout(testMode = false) {
+  async function startReciprocityUnlockCheckout(adminPreview = false) {
     if (!gameLinkId || studioId) {
       setUnlockCheckoutError("This campaign unlock is available from your personal My Games workspace.");
       return;
@@ -2216,7 +2228,7 @@ function PlaytestManager({
       const response = await fetch("/api/developer-reciprocity/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gameLinkId, cardCountryEstimate: unlockCardCountry, testMode }),
+        body: JSON.stringify({ gameLinkId, cardCountryEstimate: unlockCardCountry, adminPreview }),
         cache: "no-store",
       });
       const result = await response.json().catch(() => ({}));
@@ -2408,6 +2420,11 @@ function PlaytestManager({
               <p className="mt-1.5 break-words text-xs leading-5 text-zinc-400">
                 Playtested covers Stripe processing costs.
               </p>
+              {adminCheckoutPreviewOnly && (
+                <p className="mt-2 break-words text-xs leading-5 text-amber-200">
+                  Admin preview only. This opens the live Stripe Checkout page for inspection, bypassing this test game's listing and active-campaign restrictions only for this preview. No listing or campaign status is changed. Do not submit payment: completing it would make a real charge and issue a campaign unlock.
+                </p>
+              )}
             </div>
             <div className="flex min-w-0 flex-col gap-2 sm:items-end">
               <div className="min-w-0 sm:text-right">
@@ -2418,20 +2435,24 @@ function PlaytestManager({
               </div>
               <button
                 type="button"
-                disabled={unlockCheckoutLoading || unlockPriceLoading || !unlockPriceQuote || !gameLinkId || Boolean(studioId) || accountHasActivePlaytest}
-                onClick={() => void startReciprocityUnlockCheckout()}
+                disabled={unlockCheckoutLoading || unlockPriceLoading || !unlockPriceQuote || !gameLinkId || Boolean(studioId) || (!adminCheckoutPreviewOnly && accountHasActivePlaytest)}
+                onClick={() => void startReciprocityUnlockCheckout(adminCheckoutPreviewOnly)}
                 className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-violet-300/40 bg-violet-300/15 px-4 py-2.5 text-center text-sm font-semibold leading-5 text-violet-100 transition hover:bg-violet-300/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {unlockCheckoutLoading
                   ? "Opening Stripe Checkout…"
                   : unlockPriceQuote
-                    ? `Pay ${unlockPriceQuote.formattedAmount}`
-                    : "Pay campaign unlock"}
+                    ? adminCheckoutPreviewOnly
+                      ? `Open live checkout (${unlockPriceQuote.formattedAmount})`
+                      : `Pay ${unlockPriceQuote.formattedAmount}`
+                    : adminCheckoutPreviewOnly
+                      ? "Open live checkout preview"
+                      : "Pay campaign unlock"}
               </button>
             </div>
           </div>
           {unlockPriceError && <p role="alert" className="mt-2 break-words text-xs text-amber-200">{unlockPriceError}</p>}
-          {accountHasActivePlaytest && <p className="mt-2 break-words text-xs text-amber-200">Close your other active playtest before paying for or publishing another campaign.</p>}
+          {accountHasActivePlaytest && !adminCheckoutPreviewOnly && <p className="mt-2 break-words text-xs text-amber-200">Close your other active playtest before paying for or publishing another campaign.</p>}
           {(!gameLinkId || studioId) && <p className="mt-2 break-words text-xs text-amber-200">Paid campaign unlocks are currently available for personal game workspaces only.</p>}
           {unlockCheckoutError && <p role="alert" className="mt-2 break-words text-xs text-amber-200">{unlockCheckoutError}</p>}
         </div>

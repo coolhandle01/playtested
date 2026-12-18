@@ -140,6 +140,10 @@ try {
   assert.ok(ui.includes("canPurchaseReciprocityUnlock(eligibility)"));
   assert.ok(ui.includes("reciprocityStatus.published_campaigns_since_activation > 0"));
   assert.ok(ui.includes("const showOneTimeCampaignCheckout ="));
+  assert.ok(ui.includes("const adminCheckoutPreviewOnly ="));
+  assert.ok(ui.includes("Admin preview only. This opens the live Stripe Checkout page for inspection, bypassing this test game's listing and active-campaign restrictions only for this preview."));
+  assert.ok(ui.includes("startReciprocityUnlockCheckout(adminCheckoutPreviewOnly)"));
+  assert.ok(ui.includes("(!adminCheckoutPreviewOnly && accountHasActivePlaytest)"));
   assert.ok(ui.includes("After your first campaign has launched, you can also buy one one-time unlock for the next campaign"));
   assert.ok(recurringCheckoutGateMigration.includes("Reciprocity unlock required:"));
   assert.ok(recurringCheckoutGateMigration.includes("elsif reciprocity_credit_available then"));
@@ -150,7 +154,7 @@ try {
 
   assert.ok(checkout.includes("published_campaigns_since_activation") && checkout.includes("Launch it before purchasing an additional campaign unlock"));
   assert.ok(!ui.includes("adminTestCheckoutAllowed"));
-  assert.ok(ui.includes("onClick={() => void startReciprocityUnlockCheckout()}"));
+  assert.ok(ui.includes("onClick={() => void startReciprocityUnlockCheckout(adminCheckoutPreviewOnly)}"));
   assert.ok(ui.includes("One-time campaign unlock"));
   assert.ok(ui.includes("Your first campaign after activation is free. No payment is needed for this launch."));
   assert.ok(ui.includes("This game must be eligible for Tester Hub before a paid campaign unlock can be purchased."));
@@ -162,7 +166,7 @@ try {
   assert.ok(ui.includes("w-full min-w-0 max-w-full"));
   assert.ok(ui.includes("min-h-11 w-full min-w-0"));
   assert.ok(ui.includes("reciprocityStatus.available_unlock_count > 0"));
-  assert.ok(ui.includes("disabled={accountHasActivePlaytest}"));
+  assert.ok(ui.includes("(!adminCheckoutPreviewOnly && accountHasActivePlaytest)"));
   assert.ok(startAnotherAt >= 0 && startAllowanceAt > startAnotherAt);
   assert.ok(startAnotherSection.includes("Start another playtest"));
   assert.ok(!startAnotherSection.includes("disabled="));
@@ -207,6 +211,11 @@ try {
   assert.ok(checkout.includes('profile?.role === "admin"'));
   assert.ok(checkout.includes("reciprocityStatus?.enabled === true"));
   assert.ok(checkout.includes("const testMode = body?.testMode === true"));
+  assert.ok(checkout.includes("const adminPreview = body?.adminPreview === true"));
+  assert.ok(checkout.includes("if (adminPreview && !isEnabledAdminTestAccount)"));
+  assert.ok(checkout.includes("if (!testMode && !adminPreview)"));
+  assert.ok(checkout.includes("if (!adminPreview) {"));
+  assert.ok(checkout.includes('metadata[developer_reciprocity_admin_preview]'));
   assert.ok(checkout.includes("if (testMode && !isEnabledAdminTestAccount)"));
   assert.ok(checkout.includes("if (!testMode)"));
   assert.ok(checkout.includes("isEnabledAdminTestAccount"));
