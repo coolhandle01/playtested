@@ -119,6 +119,7 @@ try {
   const paidMigration = fs.readFileSync("supabase/migrations/20261212160000_developer_reciprocity_paid_unlocks.sql","utf8");
   const readyMessageMigration = fs.readFileSync("supabase/migrations/20261217230000_developer_reciprocity_unlock_ready_message.sql","utf8");
   const regionalMessageMigration = fs.readFileSync("supabase/migrations/20261218000600_developer_reciprocity_local_currency_error_copy.sql","utf8");
+  const recurringCheckoutGateMigration = fs.readFileSync("supabase/migrations/20261218090100_reciprocity_next_campaign_checkout_gate.sql","utf8");
   const checkout = fs.readFileSync("app/api/developer-reciprocity/checkout/route.ts","utf8");
   const verify = fs.readFileSync("app/api/developer-reciprocity/checkout/verify/route.ts","utf8");
   const webhook = fs.readFileSync("app/api/stripe/webhook/route.ts","utf8");
@@ -137,10 +138,20 @@ try {
   assert.ok(ui.includes("reciprocityStatus?.enabled && !reciprocityStatus.eligible_to_publish"));
   assert.ok(ui.includes("Where was your payment card issued?"));
   assert.ok(ui.includes("canPurchaseReciprocityUnlock(eligibility)"));
-  assert.ok(ui.includes("const showOneTimeCampaignCheckout = reciprocityUnlockPurchaseAllowed;"));
+  assert.ok(ui.includes("reciprocityStatus.published_campaigns_since_activation > 0"));
+  assert.ok(ui.includes("const showOneTimeCampaignCheckout ="));
+  assert.ok(ui.includes("After your first campaign has launched, you can also buy one one-time unlock for the next campaign"));
+  assert.ok(recurringCheckoutGateMigration.includes("Reciprocity unlock required:"));
+  assert.ok(recurringCheckoutGateMigration.includes("elsif reciprocity_credit_available then"));
+  assert.ok(recurringCheckoutGateMigration.includes("playtested_studios.first_launch(public.community_playtests,timestamptz)"));
+  assert.ok(recurringCheckoutGateMigration.includes("reciprocity_first_free:=true"));
+  assert.ok(recurringCheckoutGateMigration.includes("not reciprocity_credit_available and not reciprocity_first_free"));
+  assert.ok(recurringCheckoutGateMigration.includes("this canonical game's existing"));
+
+  assert.ok(checkout.includes("published_campaigns_since_activation") && checkout.includes("Launch it before purchasing an additional campaign unlock"));
   assert.ok(!ui.includes("adminTestCheckoutAllowed"));
   assert.ok(ui.includes("onClick={() => void startReciprocityUnlockCheckout()}"));
-  assert.ok(ui.includes("one-time paid unlock below"));
+  assert.ok(ui.includes("One-time campaign unlock"));
   assert.ok(ui.includes("Your first campaign after activation is free. No payment is needed for this launch."));
   assert.ok(ui.includes("This game must be eligible for Tester Hub before a paid campaign unlock can be purchased."));
   assert.ok(ui.includes("The regional price has updated. Review the new total before continuing to Stripe."));
@@ -263,6 +274,18 @@ try {
   assert.ok(localCurrencyMigration.includes("set status='paid',stripe_checkout_session_id=p_session_id"));
   assert.equal(canPurchaseReciprocityUnlock({
     tester_hub_eligible:false,has_active_playtest:false,active_playtest_status:null,
+    tester_hub_reason:"Reciprocity unlock required: your first campaign is free; each campaign after that needs an earned community credit or a one-time paid unlock.",
+  }),true);
+  assert.equal(canPurchaseReciprocityUnlock({
+    tester_hub_eligible:false,has_active_playtest:false,active_playtest_status:null,
+    tester_hub_reason:"Your first campaign after activation is free.",
+  }),false);
+  assert.equal(canPurchaseReciprocityUnlock({
+    tester_hub_eligible:true,has_active_playtest:false,active_playtest_status:null,
+    tester_hub_reason:"Free allowance available: 1 of 1 free campaigns used.",
+  }),false);
+  assert.equal(canPurchaseReciprocityUnlock({
+    tester_hub_eligible:false,has_active_playtest:false,active_playtest_status:null,
     tester_hub_reason:"Free allowance used: 1 of 1 free campaigns used. Next campaign available soon.",
   }),true);
   assert.equal(canPurchaseReciprocityUnlock({
@@ -280,6 +303,10 @@ try {
   assert.equal(canPurchaseReciprocityUnlock({
     tester_hub_eligible:true,has_active_playtest:false,active_playtest_status:null,
     tester_hub_reason:"Free allowance: 0 of 1 free campaigns used; save a draft to publish.",
+  }),false);
+  assert.equal(canPurchaseReciprocityUnlock({
+    tester_hub_eligible:false,has_active_playtest:true,active_playtest_status:"open",
+    tester_hub_reason:"Reciprocity unlock required: one more campaign needs an unlock.",
   }),false);
   assert.equal(canPurchaseReciprocityUnlock(null),false);
   assert.equal(roundToNearestEnding99(699),699);

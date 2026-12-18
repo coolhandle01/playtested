@@ -50,6 +50,9 @@ export async function POST(request: Request) {
     if (!testMode && reciprocityStatus?.enabled !== true) {
       return reply(403, { error: "Paid campaign unlocks are not enabled for this account yet. No payment has been started." });
     }
+    if (!testMode && Number(reciprocityStatus?.published_campaigns_since_activation ?? 0) < 1) {
+      return reply(409, { error: "Your first campaign after activation is free. Launch it before purchasing an additional campaign unlock." });
+    }
 
     const stripeSecret = testMode
       ? process.env.STRIPE_RECIPROCITY_TEST_SECRET_KEY

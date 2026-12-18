@@ -2004,7 +2004,10 @@ function PlaytestManager({
   const reciprocityUnlockPurchaseAllowed = canPurchaseReciprocityUnlock(eligibility);
   // The paid route is available only when reciprocity is the sole publication
   // blocker. Admin accounts follow the same live eligibility checks as developers.
-  const showOneTimeCampaignCheckout = reciprocityUnlockPurchaseAllowed;
+  const showOneTimeCampaignCheckout =
+    reciprocityStatus?.enabled === true &&
+    reciprocityStatus.published_campaigns_since_activation > 0 &&
+    reciprocityUnlockPurchaseAllowed;
 
   useEffect(() => {
     let active = true;
@@ -2325,7 +2328,7 @@ function PlaytestManager({
           <p className="mt-1.5 break-words text-sm leading-6 text-zinc-300">
             {reciprocityStatus.free_campaign_remaining
               ? "After your free campaign, earn additional free unlocks by tipping a tester or completing another developer's playtest with approved feedback. A one-time paid unlock is also available when the Free allowance or same-game cooldown is the only blocker and the game is otherwise eligible."
-              : "Earn a fresh free unlock by tipping a tester or completing another developer's playtest with approved feedback. If the Free allowance or 30-day cooldown is the only blocker and this game is otherwise eligible, you can use the one-time paid unlock below."}
+              : "Earn a fresh free unlock by tipping a tester or completing another developer's playtest with approved feedback. After your first campaign has launched, you can also buy one one-time unlock for the next campaign when the game is otherwise eligible."}
           </p>
         </div>
       </div>
