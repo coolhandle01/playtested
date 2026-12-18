@@ -2264,6 +2264,12 @@ function PlaytestManager({
         if (!response.ok || result.paid !== true) {
           throw new Error(typeof result.error === "string" ? result.error : "Payment confirmation is still pending. Refresh this section shortly.");
         }
+        if (result.payment_mode === "test" && result.campaign_unlock_granted === false) {
+          if (!active) return;
+          setUnlockReturnMessage("Stripe test checkout completed successfully. No real payment or campaign credit was created.");
+          setOpen(true);
+          return;
+        }
         const supabase = createClient();
         const { data, error } = await supabase.rpc("get_my_developer_reciprocity_status");
         const row = Array.isArray(data) ? data[0] : data;
@@ -2381,7 +2387,7 @@ function PlaytestManager({
                 <option value="CA">Canada (CAD)</option>
               </select>
               <p className="mt-1 max-w-md text-xs leading-5 text-zinc-400">
-                The price is converted from £6.99 at the current exchange rate and rounded to the nearest .99. Playtested covers Stripe processing costs.
+                Playtested covers Stripe processing costs.
               </p>
             </div>
             <div className="flex flex-col items-start gap-2 sm:items-end">
