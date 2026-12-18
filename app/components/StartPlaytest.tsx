@@ -2313,12 +2313,12 @@ function PlaytestManager({
     (reciprocityStatus.available_unlock_count === 0 || hasAdminRole) ? (
     <section
       aria-labelledby="community-reciprocity-title"
-      className="mx-auto w-full min-w-0 max-w-2xl rounded-xl border border-[#77f29b]/25 bg-[#0d1410] p-3 shadow-sm sm:p-4"
+      className="mx-auto w-full min-w-0 max-w-2xl rounded-xl border border-violet-400/45 bg-violet-500/[0.09] p-3 shadow-[0_0_0_1px_rgba(167,139,253,0.12)] sm:p-4"
     >
       <div className="flex min-w-0 items-start gap-2.5">
-        <span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#77f29b]" />
+        <span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-violet-300 shadow-[0_0_10px_rgba(196,181,253,0.8)]" />
         <div className="min-w-0 flex-1">
-          <h3 id="community-reciprocity-title" className="text-sm font-semibold text-[#b9f9ca]">
+          <h3 id="community-reciprocity-title" className="text-sm font-semibold text-violet-100">
             Community reciprocity
           </h3>
           <p className="mt-2 break-words text-sm leading-6 text-zinc-100">
@@ -2337,7 +2337,7 @@ function PlaytestManager({
       <div className="mt-4 grid min-w-0 grid-cols-1 gap-2 sm:flex sm:flex-wrap">
         <a
           href={(() => { const feedbackCampaignId = existingPlaytest?.id ?? playtests[0]?.id; return feedbackCampaignId ? `/my-submissions?campaign=${encodeURIComponent(feedbackCampaignId)}&responses=individual` : "/my-submissions"; })()}
-          className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-[#77f29b]/30 bg-[#77f29b]/[0.07] px-3 py-2 text-center text-sm font-semibold leading-5 text-[#b9f9ca] transition hover:bg-[#77f29b]/[0.12] sm:w-auto"
+          className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-violet-300/35 bg-violet-300/10 px-3 py-2 text-center text-sm font-semibold leading-5 text-violet-100 transition hover:bg-violet-300/15 sm:w-auto"
         >
           View individual feedback and tip a tester
         </a>
@@ -2348,14 +2348,14 @@ function PlaytestManager({
         ) : hasTesterRole ? (
           <a
             href="/tester"
-            className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-[#77f29b]/30 bg-[#77f29b]/[0.07] px-3 py-2 text-center text-sm font-semibold leading-5 text-[#b9f9ca] transition hover:bg-[#77f29b]/[0.12] sm:w-auto"
+            className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-violet-300/35 bg-violet-300/10 px-3 py-2 text-center text-sm font-semibold leading-5 text-violet-100 transition hover:bg-violet-300/15 sm:w-auto"
           >
             Open Tester Hub
           </a>
         ) : (
           <a
             href="/account#roles"
-            className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-white/15 bg-white/[0.03] px-3 py-2 text-center text-sm font-semibold leading-5 text-zinc-100 transition hover:border-[#77f29b]/35 hover:bg-white/[0.06] sm:w-auto"
+            className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-white/15 bg-white/[0.03] px-3 py-2 text-center text-sm font-semibold leading-5 text-zinc-100 transition hover:border-violet-300/40 hover:bg-white/[0.06] sm:w-auto"
           >
             Become a tester or manage roles
           </a>
@@ -2381,10 +2381,10 @@ function PlaytestManager({
           Checking whether this game can use a one-time campaign unlock…
         </p>
       ) : showOneTimeCampaignCheckout ? (
-        <div className="mt-4 w-full min-w-0 max-w-full rounded-lg border border-[#77f29b]/20 bg-black/20 p-3 sm:p-4">
+        <div className="mt-4 w-full min-w-0 max-w-full rounded-lg border border-violet-300/25 bg-black/20 p-3 sm:p-4">
           <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#b9f9ca]">One-time campaign unlock</p>
+              <p className="text-sm font-semibold text-violet-100">One-time campaign unlock</p>
               <label htmlFor={`unlock-card-country-${gameLinkId ?? "game"}`} className="mt-2 block text-xs font-medium text-zinc-300">
                 Where was your payment card issued?
               </label>
@@ -2398,7 +2398,7 @@ function PlaytestManager({
                   setUnlockPriceError("");
                   setUnlockCheckoutError("");
                 }}
-                className="mt-1 block w-full min-w-0 max-w-full rounded-lg border border-[#77f29b]/25 bg-[#101512] px-3 py-2.5 text-sm text-zinc-100 outline-none focus:border-[#77f29b]/60"
+                className="mt-1 block w-full min-w-0 max-w-full rounded-lg border border-violet-300/25 bg-[#101512] px-3 py-2.5 text-sm text-zinc-100 outline-none focus:border-violet-300/60"
               >
                 <option value="">Select card-issuing country</option>
                 <option value="GB">United Kingdom (GBP)</option>
@@ -2421,7 +2421,7 @@ function PlaytestManager({
                 type="button"
                 disabled={unlockCheckoutLoading || unlockPriceLoading || !unlockPriceQuote || !gameLinkId || Boolean(studioId) || accountHasActivePlaytest}
                 onClick={() => void startReciprocityUnlockCheckout(adminTestCheckoutAllowed)}
-                className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-[#77f29b]/35 bg-[#77f29b]/[0.09] px-4 py-2.5 text-center text-sm font-semibold leading-5 text-[#b9f9ca] transition hover:bg-[#77f29b]/[0.15] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-violet-300/40 bg-violet-300/15 px-4 py-2.5 text-center text-sm font-semibold leading-5 text-violet-100 transition hover:bg-violet-300/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {unlockCheckoutLoading
                   ? "Opening Stripe Checkout…"

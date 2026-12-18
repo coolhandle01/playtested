@@ -366,7 +366,7 @@ export default function CommunityDiscussion({
   ));
 
   return (
-    <main className="min-h-screen bg-[#090b0a] text-zinc-100">
+    <main className="site-atmosphere-page min-h-screen text-zinc-100">
       <SiteHeader />
 
       <div className="mx-auto max-w-4xl px-6 py-8">
