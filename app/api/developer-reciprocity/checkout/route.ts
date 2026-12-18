@@ -177,12 +177,9 @@ export async function POST(request: Request) {
       "payment_method_types[0]": "card",
       "line_items[0][price_data][currency]": price.currency,
       "line_items[0][price_data][unit_amount]": String(price.amountMinor),
-      "line_items[0][price_data][product_data][name]": testMode
-        ? "Playtested admin sandbox campaign unlock (test mode)"
-        : "Playtested one-time campaign unlock",
-      "line_items[0][price_data][product_data][description]": testMode
-        ? `Admin-only Stripe test payment. No real money is taken. Quoted total: ${price.formattedAmount}.`
-        : `One-time unlock for one additional campaign. Total: ${price.formattedAmount}. Stripe processing costs are covered by Playtested.`,
+      "line_items[0][price_data][product_data][name]": "Playtested one-time campaign unlock",
+      "line_items[0][price_data][product_data][description]":
+        `One-time unlock for one additional campaign. Total: ${price.formattedAmount}. Stripe processing costs are covered by Playtested.`,
       "line_items[0][quantity]": "1",
       "metadata[developer_reciprocity_unlock_id]": unlockId,
       "metadata[developer_reciprocity_payment_mode]": testMode ? "test" : "live",
