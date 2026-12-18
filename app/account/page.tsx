@@ -14,6 +14,7 @@ const availableRoles = [
   { id: "player", title: "Player", description: "Discover games, read reviews and build your library.", image: "/images/roles/player-role.jpg" },
   { id: "tester", title: "Tester", description: "Playtest games, submit feedback and earn XP.", image: "/images/roles/tester-role.webp" },
   { id: "developer", title: "Game Developer", description: "Submit games, manage playtests and review feedback.", image: "/images/roles/developer-role.webp" },
+  { id: "streamer", title: "Streamer", description: "Share your streams and connect with indie game communities. Featured placement and streamer XP require approval from Playtested.", image: "/images/roles/player-role.jpg" },
 ] as const;
 
 type UserRole = (typeof availableRoles)[number]["id"];
@@ -41,9 +42,6 @@ function CheckIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-4 w-4" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>;
 }
 
-function StreamerIcon() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 1 0-7 0v5.5A3.5 3.5 0 0 0 12 15Z" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8" /></svg>;
-}
 
 export default function AccountPage() {
   const [email, setEmail] = useState("");
@@ -68,11 +66,13 @@ export default function AccountPage() {
       const { data: profile, error: profileError } = await supabase.from("profiles").select("roles, tester_xp, developer_xp").eq("id", userData.user.id).single();
       if (profileError) setErrorMessage("Unable to load your account roles.");
       else {
+        const isFeatured = Array.isArray(profile?.roles) && profile.roles.includes("featured_streamer");
         const savedRoles = (profile?.roles ?? []).filter((role: string): role is UserRole => availableRoles.some((item) => item.id === role));
+        if (isFeatured && !savedRoles.includes("streamer")) savedRoles.push("streamer");
         setRoles(savedRoles.length > 0 ? savedRoles : ["player"]);
         setTesterXp(profile?.tester_xp ?? 0);
         setDeveloperXp(profile?.developer_xp ?? 0);
-        setIsFeaturedStreamer(Array.isArray(profile?.roles) && profile.roles.includes("featured_streamer"));
+        setIsFeaturedStreamer(isFeatured);
       }
       const { data: streamerData } = await supabase.rpc("get_my_featured_streamer_progress");
       if (streamerData && streamerData.is_preview !== true) {
@@ -155,29 +155,12 @@ export default function AccountPage() {
                               <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition ${selected ? "border-[#77f29b] bg-[#77f29b] text-[#071009]" : "border-white/30 bg-black/40 text-transparent group-hover:border-white/50"}`}><CheckIcon /></span>
                               <span className="min-w-0"><span className="block text-base font-semibold text-white">{role.title}</span><span className="mt-1 block max-w-md text-sm leading-5 text-zinc-400">{role.description}</span>
                                 {progression && totalXp !== null && <span className="mt-3 flex flex-wrap items-center gap-2"><span className="rounded-full border border-[#77f29b]/30 bg-[#77f29b]/10 px-2.5 py-1 text-xs font-semibold text-[#77f29b]">{role.id === "tester" ? "Tester experience" : `Level ${progression.level}`}</span><span className="text-xs font-medium text-zinc-300">{totalXp} XP</span><span className="text-xs text-zinc-500">{role.id !== "tester" && <>{progression.currentLevelXp}/{progression.requiredForNextLevel} XP to next level</>}</span></span>}
+                                {role.id === "streamer" && isFeaturedStreamer && streamerProgress && <span className="mt-3 flex flex-wrap items-center gap-2"><span className="rounded-full border border-[#77f29b]/30 bg-[#77f29b]/10 px-2.5 py-1 text-xs font-semibold text-[#77f29b]">Level {streamerProgress.level}</span><span className="text-xs font-medium text-zinc-300">{streamerProgress.xp} XP</span><span className="text-xs text-zinc-500">{Math.max(0, streamerProgress.nextLevelXp - streamerProgress.xp)} XP to next level</span></span>}
                               </span>
                             </div>
                           </label>
                         );
                       })}
-                      <div className={`group relative flex min-h-[126px] items-center overflow-hidden rounded-xl border px-5 py-5 sm:px-6 ${isFeaturedStreamer ? "border-[#77f29b]/35 bg-gradient-to-r from-[#090b0a] via-[#090b0a]/95 to-[#0c2117]" : "border-white/10 bg-[#090b0a]"}`}>
-                        <div className="absolute inset-0 bg-gradient-to-r from-[#77f29b]/[0.03] via-transparent to-[#77f29b]/[0.05]" />
-                        <div className="relative z-10 flex items-center gap-4">
-                          <input type="checkbox" checked={isFeaturedStreamer} disabled readOnly aria-label="Streamer role, assigned by Playtested" className="sr-only" />
-                          <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${isFeaturedStreamer ? "border-[#77f29b] bg-[#77f29b] text-[#071009]" : "border-white/30 bg-black/40 text-transparent"}`}><CheckIcon /></span>
-                          <span className="min-w-0">
-                            <span className="block text-base font-semibold text-white">Streamer</span>
-                            <span className="mt-1 block max-w-md text-sm leading-5 text-zinc-400">{isFeaturedStreamer ? "Featured on Playtested. Connect with players, share your streams and discover indie games to play." : "For approved Featured Streamers. This role is assigned by Playtested."}</span>
-                            {isFeaturedStreamer && streamerProgress && (
-                              <span className="mt-3 flex flex-wrap items-center gap-2">
-                                <span className="rounded-full border border-[#77f29b]/30 bg-[#77f29b]/10 px-2.5 py-1 text-xs font-semibold text-[#77f29b]">Level {streamerProgress.level}</span>
-                                <span className="text-xs font-medium text-zinc-300">{streamerProgress.xp} XP</span>
-                                <span className="text-xs text-zinc-500">{Math.max(0, streamerProgress.nextLevelXp - streamerProgress.xp)} XP to next level</span>
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                      </div>
                     </div>
                     <div className="mt-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
                       <button type="button" onClick={saveRoles} disabled={saving} className="rounded-lg bg-[#77f29b] px-5 py-3 text-sm font-bold text-[#071009] transition hover:bg-[#8af6a8] disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving..." : "Save roles"}</button>
