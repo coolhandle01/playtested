@@ -58,6 +58,12 @@ assert.match(startPlaytest, /const adminCheckoutPreviewOnly =[\s\S]{0,500}hasAdm
 assert.match(startPlaytest, /const showOneTimeCampaignCheckout =[\s\S]{0,180}reciprocityStatus\.published_campaigns_since_activation > 0[\s\S]{0,140}\(reciprocityUnlockPurchaseAllowed \|\| adminCheckoutPreviewOnly\);/);
 assert.doesNotMatch(startPlaytest, /Admin sandbox only|Open test checkout/);
 assert.match(startPlaytest, /startReciprocityUnlockCheckout\(adminCheckoutPreviewOnly\)/);
+assert.match(startPlaytest, /Re-check both the credit count and this game's publish eligibility/);
+assert.match(startPlaytest, /const \[statusResult, eligibilityResult\] = await Promise\.all\(\[/);
+assert.match(startPlaytest, /get_my_developer_reciprocity_status/);
+assert.match(startPlaytest, /get_playtest_eligibility/);
+assert.match(startPlaytest, /setEligibility\(row\);\s*setEligibilityError\(""\);/);
+assert.match(startPlaytest, /window\.addEventListener\("focus", refreshOnReturn\)/);
 assert.doesNotMatch(startPlaytest, /startReciprocityUnlockCheckout\(adminTestCheckoutAllowed\)/);
 assert.match(startPlaytest, /w-full min-w-0 max-w-2xl/);
 assert.match(startPlaytest, /grid-cols-1 gap-2 sm:flex sm:flex-wrap/);

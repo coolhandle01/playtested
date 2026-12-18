@@ -2152,30 +2152,68 @@ function PlaytestManager({
     }
   }
 
-  // Re-check when the developer returns from tipping or completing another playtest.
+  // Re-check both the credit count and this game's publish eligibility when
+  // the developer returns from tipping or completing another playtest.
   useEffect(() => {
+    let active = true;
     const refreshOnReturn = () => {
       if (document.visibilityState !== "visible") return;
+      setReciprocityLoading(true);
+      setEligibilityLoading(true);
       void (async () => {
-        const { data, error } = await createClient().rpc("get_my_developer_reciprocity_status");
-        if (error) {
-          setReciprocityError(error.message);
-          return;
+        const supabase = createClient();
+        const [statusResult, eligibilityResult] = await Promise.all([
+          supabase.rpc("get_my_developer_reciprocity_status"),
+          supabase.rpc("get_playtest_eligibility", {
+            p_imported_game_id: gameSource.importedGameId,
+            p_approved_game_id: gameSource.approvedGameId,
+            p_submission_id: gameSource.submissionId,
+          }),
+        ]);
+        if (!active) return;
+
+        if (statusResult.error) {
+          setReciprocityError(statusResult.error.message);
+        } else {
+          const statusRow = Array.isArray(statusResult.data) ? statusResult.data[0] : statusResult.data;
+          if (statusRow && typeof statusRow.enabled === "boolean") {
+            setReciprocityStatus(statusRow);
+            setReciprocityError("");
+          }
         }
-        const row = Array.isArray(data) ? data[0] : data;
-        if (row && typeof row.enabled === "boolean") {
-          setReciprocityStatus(row);
-          setReciprocityError("");
+
+        if (eligibilityResult.error) {
+          setEligibility(null);
+          setEligibilityError(allowanceError("get_playtest_eligibility", eligibilityResult.error));
+        } else {
+          const rows = Array.isArray(eligibilityResult.data)
+            ? eligibilityResult.data as PlaytestEligibility[] : [];
+          const row = rows[0];
+          if (!row || typeof row.tester_hub_eligible !== "boolean" ||
+              typeof row.has_active_playtest !== "boolean") {
+            setEligibility(null);
+            setEligibilityError("Allowance unavailable: unexpected get_playtest_eligibility response.");
+          } else {
+            setEligibility(row);
+            setEligibilityError("");
+          }
         }
+        setEligibilityLoading(false);
+        setReciprocityLoading(false);
       })();
     };
     window.addEventListener("focus", refreshOnReturn);
     document.addEventListener("visibilitychange", refreshOnReturn);
     return () => {
+      active = false;
       window.removeEventListener("focus", refreshOnReturn);
       document.removeEventListener("visibilitychange", refreshOnReturn);
     };
-  }, []);
+  }, [
+    gameSource.importedGameId,
+    gameSource.approvedGameId,
+    gameSource.submissionId,
+  ]);
 
   useEffect(() => {
     if (!unlockCardCountry) return;
