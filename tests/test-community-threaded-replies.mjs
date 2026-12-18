@@ -35,7 +35,7 @@ assert.match(startPlaytest, /startReciprocityUnlockCheckout\(adminTestCheckoutAl
 assert.match(startPlaytest, /w-full min-w-0 max-w-2xl/);
 assert.match(startPlaytest, /grid-cols-1 gap-2 sm:flex sm:flex-wrap/);
 assert.match(startPlaytest, /w-full min-w-0 max-w-full/);
-assert.match(startPlaytest, /Pay \\${unlockPriceQuote\\.formattedAmount\\u007d/);
+assert.ok(startPlaytest.includes('`Pay ${unlockPriceQuote.formattedAmount}`'));
 assert.doesNotMatch(checkout, /Playtested admin sandbox campaign unlock|Admin-only Stripe test payment/);
 assert.match(checkout, /Playtested one-time campaign unlock/);
 assert.match(checkout, /Stripe processing costs are covered by Playtested/);
