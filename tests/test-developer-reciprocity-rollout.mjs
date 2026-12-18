@@ -37,6 +37,49 @@ try {
       created_at timestamptz not null default now()
     );
 
+    create table public.community_playtests (
+      id uuid primary key,
+      developer_id uuid,
+      published_at timestamptz,
+      studio_link_id uuid
+    );
+
+    create function private.enforce_developer_reciprocity_publish()
+    returns trigger
+    language plpgsql
+    as $function$
+    begin
+      if tg_op = 'INSERT' then
+        if new.published_at is null then return new; end if;
+      else
+        if old.published_at is not null or new.published_at is null then return new; end if;
+      end if;
+      return new;
+    end;
+    $function$;
+
+    create function public.get_playtest_eligibility(
+      p_imported_game_id uuid,
+      p_approved_game_id uuid,
+      p_submission_id uuid
+    )
+    returns table (
+      tester_hub_eligible boolean,
+      tester_hub_reason text,
+      next_tester_hub_at timestamptz
+    )
+    language plpgsql
+    as $function$
+    declare
+      reciprocity_credit_available boolean := false;
+    begin
+      if reciprocity_credit_available then
+        return query select true, 'One additional campaign unlock is available through community reciprocity.'::text, null::timestamptz;
+      end if;
+      return query select false, null::text, null::timestamptz;
+    end;
+    $function$;
+
     create table private.developer_reciprocity_test_accounts (
       user_id uuid primary key references auth.users(id) on delete cascade,
       activated_at timestamptz not null default now(),
@@ -72,6 +115,21 @@ try {
   `);
 
   await db.exec(migration);
+
+  const publishGuard = (await db.query(
+    "select pg_get_functiondef('private.enforce_developer_reciprocity_publish()'::regprocedure) as definition"
+  )).rows[0].definition;
+  assert.ok(publishGuard.includes("new.studio_link_id is not null"),
+    "Studio launches remain governed by Studio allowances");
+  const eligibilityGuard = (await db.query(
+    "select pg_get_functiondef('public.get_playtest_eligibility(uuid,uuid,uuid)'::regprocedure) as definition"
+  )).rows[0].definition;
+  assert.ok(eligibilityGuard.includes("reciprocity_first_free"),
+    "The first-free reciprocity launch is surfaced in eligibility");
+  assert.ok(eligibilityGuard.includes("Your first campaign after activation is free."),
+    "The first campaign is available independently of the ordinary Free rolling allowance");
+  assert.ok(eligibilityGuard.includes("This canonical game is in its 30-day Free launch cooldown."),
+    "The same-game cooldown is not overridden");
 
   const activated = await db.query(`
     select user_id,enabled,activated_at
