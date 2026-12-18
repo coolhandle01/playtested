@@ -1974,6 +1974,7 @@ function PlaytestManager({
   const [testerRoleLoading, setTesterRoleLoading] = useState(true);
   const [unlockCheckoutLoading, setUnlockCheckoutLoading] = useState(false);
   const [unlockCheckoutError, setUnlockCheckoutError] = useState("");
+  const [unlockReviewOpen, setUnlockReviewOpen] = useState(false);
   const [unlockReturnMessage, setUnlockReturnMessage] = useState("");
   const [unlockCardCountry, setUnlockCardCountry] = useState("");
   const [unlockPriceQuote, setUnlockPriceQuote] = useState<{
@@ -2418,13 +2419,8 @@ function PlaytestManager({
                 <option value="CA">Canada (CAD)</option>
               </select>
               <p className="mt-1.5 break-words text-xs leading-5 text-zinc-400">
-                Playtested covers Stripe processing costs.
+                Review the total before continuing to secure card payment.
               </p>
-              {adminCheckoutPreviewOnly && (
-                <p className="mt-2 break-words text-xs leading-5 text-amber-200">
-                  Admin preview only. This opens the live Stripe Checkout page for inspection, bypassing this test game's listing and active-campaign restrictions only for this preview. No listing or campaign status is changed. Do not submit payment: completing it would make a real charge and issue a campaign unlock.
-                </p>
-              )}
             </div>
             <div className="flex min-w-0 flex-col gap-2 sm:items-end">
               <div className="min-w-0 sm:text-right">
@@ -2436,25 +2432,122 @@ function PlaytestManager({
               <button
                 type="button"
                 disabled={unlockCheckoutLoading || unlockPriceLoading || !unlockPriceQuote || !gameLinkId || Boolean(studioId) || (!adminCheckoutPreviewOnly && accountHasActivePlaytest)}
-                onClick={() => void startReciprocityUnlockCheckout(adminCheckoutPreviewOnly)}
+                onClick={() => {
+                  setUnlockCheckoutError("");
+                  setUnlockReviewOpen(true);
+                }}
                 className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-violet-300/40 bg-violet-300/15 px-4 py-2.5 text-center text-sm font-semibold leading-5 text-violet-100 transition hover:bg-violet-300/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
-                {unlockCheckoutLoading
-                  ? "Opening Stripe Checkout…"
-                  : unlockPriceQuote
-                    ? adminCheckoutPreviewOnly
-                      ? `Open live checkout (${unlockPriceQuote.formattedAmount})`
-                      : `Pay ${unlockPriceQuote.formattedAmount}`
-                    : adminCheckoutPreviewOnly
-                      ? "Open live checkout preview"
-                      : "Pay campaign unlock"}
+                {unlockPriceQuote ? `Pay ${unlockPriceQuote.formattedAmount}` : "Pay campaign unlock"}
               </button>
             </div>
           </div>
           {unlockPriceError && <p role="alert" className="mt-2 break-words text-xs text-amber-200">{unlockPriceError}</p>}
           {accountHasActivePlaytest && !adminCheckoutPreviewOnly && <p className="mt-2 break-words text-xs text-amber-200">Close your other active playtest before paying for or publishing another campaign.</p>}
           {(!gameLinkId || studioId) && <p className="mt-2 break-words text-xs text-amber-200">Paid campaign unlocks are currently available for personal game workspaces only.</p>}
-          {unlockCheckoutError && <p role="alert" className="mt-2 break-words text-xs text-amber-200">{unlockCheckoutError}</p>}
+          {!unlockReviewOpen && unlockCheckoutError && <p role="alert" className="mt-2 break-words text-xs text-amber-200">{unlockCheckoutError}</p>}
+          {unlockReviewOpen && unlockPriceQuote && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 sm:p-6">
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="reciprocity-order-review-title"
+                className="w-full max-w-lg rounded-2xl border border-white/15 bg-[#101512] p-5 shadow-2xl sm:p-6"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#77f29b]">Checkout</p>
+                    <h3 id="reciprocity-order-review-title" className="mt-1 text-xl font-semibold text-white">
+                      Review your order
+                    </h3>
+                    <p className="mt-1 text-sm text-zinc-400">
+                      Check the amount before continuing to Stripe.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close order review"
+                    disabled={unlockCheckoutLoading}
+                    onClick={() => setUnlockReviewOpen(false)}
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/15 text-zinc-300 transition hover:bg-white/[0.06] disabled:opacity-50"
+                  >
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </div>
+
+                <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="font-semibold text-white">One-time campaign unlock</p>
+                      <p className="mt-1 text-sm text-zinc-400">Unlock one additional campaign for this game.</p>
+                    </div>
+                    <p className="shrink-0 text-base font-semibold tabular-nums text-white">
+                      {unlockPriceQuote.formattedAmount}
+                    </p>
+                  </div>
+                  <div className="my-4 border-t border-white/10" />
+                  <dl className="space-y-3 text-sm">
+                    <div className="flex items-center justify-between gap-4">
+                      <dt className="text-zinc-400">Card issued in</dt>
+                      <dd className="text-right font-medium text-zinc-100">
+                        {unlockCardCountry === "GB" ? "United Kingdom" :
+                         unlockCardCountry === "FR" ? "EEA / Europe" :
+                         unlockCardCountry === "US" ? "United States" : "Canada"}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <dt className="text-zinc-400">Stripe processing fee</dt>
+                      <dd className="text-right font-semibold text-emerald-300">Covered by Playtested</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="mt-4 flex items-start gap-3 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.09] p-3.5">
+                  <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 text-sm font-bold text-emerald-300" aria-hidden="true">
+                    ✓
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-emerald-200">Playtested covers the processing fee</p>
+                    <p className="mt-1 text-sm leading-5 text-emerald-100/80">
+                      We pay Stripe’s card-processing costs. No processing fee is added to your total.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-5 flex items-center justify-between gap-4 border-t border-white/10 pt-4">
+                  <span className="text-sm font-semibold text-zinc-300">Total to pay</span>
+                  <span className="text-2xl font-bold tabular-nums text-white">{unlockPriceQuote.formattedAmount}</span>
+                </div>
+
+                {unlockCheckoutError && (
+                  <p role="alert" className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/[0.06] p-3 text-sm text-amber-200">
+                    {unlockCheckoutError}
+                  </p>
+                )}
+
+                <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    disabled={unlockCheckoutLoading}
+                    onClick={() => setUnlockReviewOpen(false)}
+                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-zinc-200 transition hover:bg-white/[0.06] disabled:opacity-50"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={unlockCheckoutLoading || !unlockPriceQuote || !gameLinkId || Boolean(studioId)}
+                    onClick={() => {
+                      void startReciprocityUnlockCheckout(adminCheckoutPreviewOnly);
+                    }}
+                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#77f29b]/35 bg-[#77f29b]/15 px-4 py-2.5 text-sm font-semibold text-[#a7f5bb] transition hover:bg-[#77f29b]/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {unlockCheckoutLoading ? "Opening Stripe…" : "Continue to Stripe"}
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
         </div>
       ) : (
         <p className="mt-3 break-words text-xs leading-5 text-amber-200">

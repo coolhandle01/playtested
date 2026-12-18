@@ -212,7 +212,10 @@ export async function POST(request: Request) {
       "payment_intent_data[metadata][currency]": price.currency,
       "payment_intent_data[metadata][card_country_estimate]": price.cardCountryEstimate,
       client_reference_id: unlockId,
-      expires_at: String(Math.floor(Date.now() / 1000) + 30 * 60),
+      // Stripe requires at least 30 minutes from session creation. A two-minute
+      // buffer avoids rejecting the request after server/network latency while
+      // remaining inside the 35-minute pending-unlock reuse window.
+      expires_at: String(Math.floor(Date.now() / 1000) + 32 * 60),
       success_url: successUrl,
       cancel_url: cancelUrl,
     }, `playtested-reciprocity-${testMode ? "test" : "live"}-unlock-${unlockId}`, undefined, stripeSecret);
@@ -238,7 +241,9 @@ export async function POST(request: Request) {
       cardCountryEstimate: price.cardCountryEstimate,
       paymentMode: testMode ? "test" : "live",
     });
-  } catch {
-    return reply(500, { error: "Stripe Checkout could not be started. No campaign unlock has been issued." });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error("[developer-reciprocity-checkout] Checkout creation failed:", detail);
+    return reply(500, { error: "Stripe Checkout could not be started. Please try again. No payment has been taken." });
   }
 }

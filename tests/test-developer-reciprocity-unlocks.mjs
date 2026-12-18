@@ -141,7 +141,9 @@ try {
   assert.ok(ui.includes("reciprocityStatus.published_campaigns_since_activation > 0"));
   assert.ok(ui.includes("const showOneTimeCampaignCheckout ="));
   assert.ok(ui.includes("const adminCheckoutPreviewOnly ="));
-  assert.ok(ui.includes("Admin preview only. This opens the live Stripe Checkout page for inspection, bypassing this test game's listing and active-campaign restrictions only for this preview."));
+  assert.ok(!ui.includes("Admin preview only."));
+  assert.ok(!ui.includes("Admin preview"));
+  assert.ok(!ui.includes("Open live checkout"));
   assert.ok(ui.includes("startReciprocityUnlockCheckout(adminCheckoutPreviewOnly)"));
   assert.ok(ui.includes("(!adminCheckoutPreviewOnly && accountHasActivePlaytest)"));
   assert.ok(ui.includes("After your first campaign has launched, you can also buy one one-time unlock for the next campaign"));
@@ -154,7 +156,7 @@ try {
 
   assert.ok(checkout.includes("published_campaigns_since_activation") && checkout.includes("Launch it before purchasing an additional campaign unlock"));
   assert.ok(!ui.includes("adminTestCheckoutAllowed"));
-  assert.ok(ui.includes("onClick={() => void startReciprocityUnlockCheckout(adminCheckoutPreviewOnly)}"));
+  assert.ok(ui.includes("void startReciprocityUnlockCheckout(adminCheckoutPreviewOnly);"));
   assert.ok(ui.includes("One-time campaign unlock"));
   assert.ok(ui.includes("Your first campaign after activation is free. No payment is needed for this launch."));
   assert.ok(ui.includes("This game must be eligible for Tester Hub before a paid campaign unlock can be purchased."));
@@ -198,7 +200,16 @@ try {
   assert.ok(!ui.toLowerCase().includes("rounded to the nearest .99"));
   assert.ok(!ui.toLowerCase().includes("current exchange rate"));
   assert.ok(!ui.includes("The price is converted from £6.99"));
-  assert.ok(ui.includes("Playtested covers Stripe processing costs."));
+  assert.ok(ui.includes("Playtested covers the processing fee"));
+  assert.ok(ui.includes("No processing fee is added to your total."));
+  assert.ok(ui.includes('aria-labelledby="reciprocity-order-review-title"'));
+  assert.ok(ui.includes("Review your order"));
+  assert.ok(ui.includes("Continue to Stripe"));
+  assert.ok(ui.includes("setUnlockReviewOpen(true)"));
+  assert.ok(!ui.includes("Admin preview only."));
+  assert.ok(!ui.includes("Open live checkout"));
+  assert.ok(checkout.includes("+ 32 * 60"));
+  assert.ok(checkout.includes("[developer-reciprocity-checkout] Checkout creation failed:"));
   assert.ok(!ui.toLowerCase().includes("unlock is coming soon"));
   assert.ok(paidMigration.includes("amount_pence integer not null default 699"));
   assert.ok(paidMigration.includes("create_developer_reciprocity_unlock_payment"));
