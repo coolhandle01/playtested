@@ -12,7 +12,8 @@ const migration = readFileSync(
 
 assert.match(login, /type SignupRole = .*"streamer"/);
 assert.match(login, /value: "streamer", label: "Streamer"/);
-assert.match(login, /Featured placement and streamer XP require approval from Playtested/);
+assert.match(login, /description: "Share streams"/);
+assert.match(login, /Streamer selection shows interest only; Featured status and XP need approval/);
 assert.match(login, /value === "streamer"/);
 assert.match(google, /type SignupRole = .*"streamer"/);
 assert.match(google, /signupRoles\.join\(","\)/);

@@ -11,9 +11,9 @@ type SignupRole = "player" | "tester" | "developer" | "streamer";
 
 const roleOptions: { value: SignupRole; label: string; description: string }[] = [
   { value: "player", label: "Player", description: "Discover Games" },
-  { value: "tester", label: "Tester", description: "Playtest Games and Earn XP" },
-  { value: "developer", label: "Game Developer", description: "Submit and Manage Games" },
-  { value: "streamer", label: "Streamer", description: "Share your streams and connect with indie games. Featured placement and streamer XP require approval from Playtested." },
+  { value: "tester", label: "Tester", description: "Playtest games & earn XP" },
+  { value: "developer", label: "Game Developer", description: "Submit & manage games" },
+  { value: "streamer", label: "Streamer", description: "Share streams" },
 ];
 
 function isSignupRole(value: string | null): value is SignupRole {
@@ -260,7 +260,7 @@ function LoginForm({initialSearch}: {initialSearch: string}) {
         <div className="mt-10 rounded-2xl border border-slate-800 bg-slate-900 p-8">
           {confirmationEmail ? <SignupConfirmation email={confirmationEmail} nextPath={nextPath} referralSlug={referralSlug} /> : <>
           <h1 className="text-2xl font-bold">{mode === "login" ? "Welcome back" : "Create your account"}</h1>
-          <p className="mt-2 text-sm text-slate-400">{mode === "login" ? nextPath.startsWith("/playtest/") ? "Sign in to continue to this community playtest." : "Sign in to your Playtested account." : nextPath.startsWith("/playtest/") ? "Create your account to join this community playtest." : "Choose all the ways you want to use Playtested."}</p>
+          <p className="mt-2 text-sm text-slate-400">{mode === "login" ? nextPath.startsWith("/playtest/") ? "Sign in to continue to this community playtest." : "Sign in to your Playtested account." : nextPath.startsWith("/playtest/") ? "Create your account to join this community playtest." : "Choose how you’ll use Playtested."}</p>
 
           {confirmationFailed && <div role="alert" className="mt-5 rounded-xl border border-amber-300/30 bg-amber-300/5 p-4 text-sm leading-6 text-amber-100"><h2 className="font-semibold">That sign-in or confirmation link couldn&apos;t be used</h2><p className="mt-1">The link may have expired, been used already, or opened in a different browser. If you have confirmed your email, try signing in below.</p><p className="mt-2">If your email is still unconfirmed, enter your email address below and request a new confirmation link.</p><p className="mt-2 text-xs text-amber-100/80">Your saved destination: {nextPath === "/submit" || nextPath.startsWith("/submit?") ? "the game submission page" : authDestination(nextPath)}.</p></div>}
           {ageConfirmationRequired && <div role="alert" className="mt-5 rounded-xl border border-amber-300/30 bg-amber-300/5 p-4 text-sm leading-6 text-amber-100"><h2 className="font-semibold">Age confirmation required</h2><p className="mt-1">Playtested accounts are for people aged 18 or over. Confirm your age below before continuing with Google.</p></div>}
@@ -268,7 +268,7 @@ function LoginForm({initialSearch}: {initialSearch: string}) {
           {nextPath.startsWith("/playtest/") && <div className="mt-5 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-4"><p className="text-sm font-semibold text-emerald-300">Community playtest invitation</p><p className="mt-1 text-xs leading-5 text-slate-400">After you sign in or confirm your new account, you&apos;ll return directly to the playtest.</p></div>}
 
           <form onSubmit={handleSubmit} aria-busy={loading} className="mt-8 space-y-5">
-            {mode === "signup" && <fieldset className="space-y-3"><legend className="mb-3 text-sm font-medium">Your Roles</legend>{roleOptions.map((role) => { const checked = signupRoles.includes(role.value); return <label key={role.value} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition ${checked ? "border-emerald-400 bg-emerald-400/5" : "border-slate-700 hover:border-slate-500"}`}><input type="checkbox" disabled={loading} checked={checked} onChange={() => toggleRole(role.value)} className="mt-1 h-4 w-4 accent-emerald-400"/><span className="block text-sm font-semibold">{role.label} - {role.description}</span></label>; })}<p className="text-xs text-slate-500">Select any roles that apply. Choosing Streamer records your interest only; Featured Streamer status and streamer XP require approval from Playtested.</p></fieldset>}
+            {mode === "signup" && <fieldset className="space-y-3"><legend className="mb-3 text-sm font-medium">Your Roles</legend>{roleOptions.map((role) => { const checked = signupRoles.includes(role.value); return <label key={role.value} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition ${checked ? "border-emerald-400 bg-emerald-400/5" : "border-slate-700 hover:border-slate-500"}`}><input type="checkbox" disabled={loading} checked={checked} onChange={() => toggleRole(role.value)} className="mt-1 h-4 w-4 accent-emerald-400"/><span className="block text-sm font-semibold">{role.label} - {role.description}</span></label>; })}<p className="text-xs text-slate-500">Select your roles. Streamer selection shows interest only; Featured status and XP need approval.</p></fieldset>}
 
             {mode === "signup" && <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-700 bg-slate-950/40 p-4"><input type="checkbox" required disabled={loading} checked={ageConfirmed} onChange={(e) => { setAgeConfirmed(e.target.checked); setMessage(""); }} className="mt-1 h-4 w-4 accent-emerald-400"/><span className="text-sm leading-6 text-slate-300">I confirm that I am <strong className="text-white">18 or over</strong> and agree to the <Link href="/terms" className="text-emerald-300 underline underline-offset-4">Terms</Link> and acknowledge the <Link href="/privacy" className="text-emerald-300 underline underline-offset-4">Privacy Notice</Link>.</span></label>}
 
