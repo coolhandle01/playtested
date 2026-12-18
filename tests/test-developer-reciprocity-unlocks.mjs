@@ -143,10 +143,9 @@ try {
   assert.ok(ui.includes("option value=\"FR\">EEA / Europe (EUR)"));
   assert.ok(ui.includes("unlockPriceQuote?.formattedAmount"));
   assert.ok(ui.includes("max-w-2xl"));
-  assert.ok(ui.includes("max-w-xl"));
-  assert.ok(ui.includes("flex flex-wrap items-start gap-2"));
-  assert.ok(ui.includes("w-fit max-w-full flex-none self-start"));
-  assert.ok(ui.includes("w-fit max-w-full"));
+  assert.ok(ui.includes("grid min-w-0 grid-cols-1 gap-2 sm:flex sm:flex-wrap"));
+  assert.ok(ui.includes("w-full min-w-0 max-w-full"));
+  assert.ok(ui.includes("min-h-11 w-full min-w-0"));
   assert.ok(ui.includes("reciprocityStatus.available_unlock_count > 0"));
   assert.ok(ui.includes("disabled={accountHasActivePlaytest}"));
   assert.ok(startAnotherAt >= 0 && startAllowanceAt > startAnotherAt);
