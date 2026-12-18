@@ -7,8 +7,8 @@ import Link from "next/link";
 import {serializeJsonLd,websiteStructuredData,publicMetadata} from "../lib/seo";
 import { homepageCatalogueSeed } from "@/lib/homepage-catalogue";
 export const metadata=publicMetadata(
-  "Playtested – Indie Game Playtesting & Feedback",
-  "Discover indie games, become a tester, or get structured playtest feedback for your own game. Free to join. Browse our indie game catalogue.",
+  "Playtested | Indie games. Better feedback.",
+  "Discover games worth playing. Help indie developers make them better.",
   "/",
 );
 export const instant = false;
