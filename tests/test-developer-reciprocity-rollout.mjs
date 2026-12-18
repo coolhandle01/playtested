@@ -69,10 +69,7 @@ try {
       next_tester_hub_at timestamptz
     )
     language plpgsql
-    as $function$
-    declare
-      reciprocity_credit_available boolean := false;
-    begin
+    as $function$declare reciprocity_credit_available boolean := false; begin
       if reciprocity_credit_available then
         return query select true, 'One additional campaign unlock is available through community reciprocity.'::text, null::timestamptz;
       end if;
