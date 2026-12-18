@@ -29,6 +29,7 @@ const reciprocityPanel = startPlaytest.slice(reciprocityPanelStart, reciprocityP
 assert.match(reciprocityPanel, /border-violet-400\/45/);
 assert.match(reciprocityPanel, /bg-violet-500\/\[0\.09\]/);
 assert.match(reciprocityPanel, /text-violet-100/);
+assert.doesNotMatch(reciprocityPanel, /hasAdminRole/);
 assert.match(reciprocityPanel, /bg-violet-300\/15/);
 assert.doesNotMatch(reciprocityPanel.slice(0, reciprocityPanel.indexOf("{unlockReviewOpen && unlockPriceQuote")), /bg-\[#0d1410\]|border-\[#77f29b\]/);
 assert.match(reciprocityPanel, /border-emerald-400\/25/);

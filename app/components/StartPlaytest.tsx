@@ -2360,7 +2360,7 @@ function PlaytestManager({
   }, [unlockReturnSessionId, gameLinkId]);
 
   const reciprocityPanel = reciprocityStatus?.enabled && !studioId &&
-    (reciprocityStatus.available_unlock_count === 0 || hasAdminRole) ? (
+    reciprocityStatus.available_unlock_count === 0 ? (
     <section
       aria-labelledby="community-reciprocity-title"
       className="mx-auto w-full min-w-0 max-w-2xl rounded-xl border border-violet-400/45 bg-violet-500/[0.09] p-3 shadow-[0_0_0_1px_rgba(167,139,253,0.12)] sm:p-4"
