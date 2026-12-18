@@ -45,9 +45,8 @@ export async function POST(request: Request) {
     if (testMode && !isEnabledAdminTestAccount) {
       return reply(403, { error: "The admin sandbox checkout is not available for this account. No payment has been started." });
     }
-    if (isEnabledAdminTestAccount && !testMode) {
-      return reply(403, { error: "This admin account is restricted to Stripe test mode. No live payment has been started." });
-    }
+    // Admins can complete a real campaign unlock through the same live route
+    // as other developers. Sandbox sessions remain explicit and test-key-only.
     if (!testMode && reciprocityStatus?.enabled !== true) {
       return reply(403, { error: "Paid campaign unlocks are not enabled for this account yet. No payment has been started." });
     }

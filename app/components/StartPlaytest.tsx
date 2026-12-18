@@ -2002,13 +2002,9 @@ function PlaytestManager({
       !eligibility.tester_hub_eligible
     );
   const reciprocityUnlockPurchaseAllowed = canPurchaseReciprocityUnlock(eligibility);
-  // The enabled admin account gets a strictly test-mode Checkout route, even
-  // when listing admission is intentionally blocking normal publication.
-  const adminTestCheckoutAllowed = hasAdminRole &&
-    reciprocityStatus?.enabled === true &&
-    !reciprocityStatus.free_campaign_remaining &&
-    reciprocityStatus.available_unlock_count === 0;
-  const showOneTimeCampaignCheckout = reciprocityUnlockPurchaseAllowed || adminTestCheckoutAllowed;
+  // The paid route is available only when reciprocity is the sole publication
+  // blocker. Admin accounts follow the same live eligibility checks as developers.
+  const showOneTimeCampaignCheckout = reciprocityUnlockPurchaseAllowed;
 
   useEffect(() => {
     let active = true;
@@ -2328,8 +2324,8 @@ function PlaytestManager({
           </p>
           <p className="mt-1.5 break-words text-sm leading-6 text-zinc-300">
             {reciprocityStatus.free_campaign_remaining
-              ? "After your free campaign, unlock each new campaign by tipping a tester or completing another developer's playtest with approved feedback."
-              : "Unlock your next campaign by tipping a tester or completing another developer's playtest with approved feedback."}
+              ? "After your free campaign, earn additional free unlocks by tipping a tester or completing another developer's playtest with approved feedback. A one-time paid unlock is also available when the Free allowance or same-game cooldown is the only blocker and the game is otherwise eligible."
+              : "Earn a fresh free unlock by tipping a tester or completing another developer's playtest with approved feedback. If the Free allowance or 30-day cooldown is the only blocker and this game is otherwise eligible, you can use the one-time paid unlock below."}
           </p>
         </div>
       </div>
@@ -2420,7 +2416,7 @@ function PlaytestManager({
               <button
                 type="button"
                 disabled={unlockCheckoutLoading || unlockPriceLoading || !unlockPriceQuote || !gameLinkId || Boolean(studioId) || accountHasActivePlaytest}
-                onClick={() => void startReciprocityUnlockCheckout(adminTestCheckoutAllowed)}
+                onClick={() => void startReciprocityUnlockCheckout()}
                 className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-violet-300/40 bg-violet-300/15 px-4 py-2.5 text-center text-sm font-semibold leading-5 text-violet-100 transition hover:bg-violet-300/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {unlockCheckoutLoading

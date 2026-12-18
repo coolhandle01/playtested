@@ -137,6 +137,10 @@ try {
   assert.ok(ui.includes("reciprocityStatus?.enabled && !reciprocityStatus.eligible_to_publish"));
   assert.ok(ui.includes("Where was your payment card issued?"));
   assert.ok(ui.includes("canPurchaseReciprocityUnlock(eligibility)"));
+  assert.ok(ui.includes("const showOneTimeCampaignCheckout = reciprocityUnlockPurchaseAllowed;"));
+  assert.ok(!ui.includes("adminTestCheckoutAllowed"));
+  assert.ok(ui.includes("onClick={() => void startReciprocityUnlockCheckout()}"));
+  assert.ok(ui.includes("one-time paid unlock below"));
   assert.ok(ui.includes("Your first campaign after activation is free. No payment is needed for this launch."));
   assert.ok(ui.includes("This game must be eligible for Tester Hub before a paid campaign unlock can be purchased."));
   assert.ok(ui.includes("The regional price has updated. Review the new total before continuing to Stripe."));
@@ -197,7 +201,9 @@ try {
   assert.ok(checkout.includes("isEnabledAdminTestAccount"));
   assert.ok(checkout.includes("const stripeSecret = testMode\n      ? process.env.STRIPE_RECIPROCITY_TEST_SECRET_KEY"));
   assert.ok(checkout.includes('developer_reciprocity_payment_mode'));
-  assert.ok(checkout.includes("No live payment has been started."));
+  assert.ok(!checkout.includes("isEnabledAdminTestAccount && !testMode"));
+  assert.ok(checkout.includes("if (testMode && !isEnabledAdminTestAccount)"));
+  assert.ok(checkout.includes("if (!testMode && reciprocityStatus?.enabled !== true)"));
   assert.ok(checkout.includes('import { randomUUID } from "node:crypto"'));
   const sandboxUnlockStart = checkout.indexOf("// Admin test sessions use an ephemeral reference only.");
   const testModeUnlockStart = checkout.indexOf("if (testMode) {\n      unlockId = randomUUID();", sandboxUnlockStart);
