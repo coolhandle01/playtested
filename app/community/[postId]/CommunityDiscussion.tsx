@@ -305,6 +305,11 @@ export default function CommunityDiscussion({
             <p className={`text-sm font-semibold ${comment.isOwner ? "text-orange-400" : "text-[#77f29b]"}`}>
               {comment.author}
             </p>
+            {comment.user_id === post?.user_id && !(post?.id === 1 && comment.id === 1) && (
+              <span className="rounded-full border border-orange-300/30 bg-orange-300/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-orange-200">
+                OP
+              </span>
+            )}
           </div>
           <span className="text-xs text-zinc-600">{formatTime(comment.created_at)}</span>
         </div>
