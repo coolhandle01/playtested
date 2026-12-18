@@ -121,6 +121,17 @@ export default function TesterPayoutSetup() {
 
   async function openStripeDashboard() {
     if (busy) return;
+
+    // Open synchronously from the click handler so popup blockers recognise
+    // this as user initiated. Navigate only after the secure URL is returned.
+    const dashboardWindow = window.open("about:blank", "_blank");
+    if (!dashboardWindow) {
+      setError("Your browser blocked the new Stripe tab. Allow pop-ups for Playtested, then try again.");
+      return;
+    }
+    dashboardWindow.opener = null;
+    dashboardWindow.document.title = "Opening Stripe Dashboard";
+
     setBusy(true);
     setError("");
     try {
@@ -132,8 +143,10 @@ export default function TesterPayoutSetup() {
       if (!response.ok || typeof data.url !== "string") {
         throw new Error(typeof data.error === "string" ? data.error : "Unable to open your Stripe dashboard.");
       }
-      window.location.assign(data.url);
+      dashboardWindow.location.replace(data.url);
+      setBusy(false);
     } catch (cause) {
+      if (!dashboardWindow.closed) dashboardWindow.close();
       setError(cause instanceof Error ? cause.message : "Unable to open your Stripe dashboard.");
       setBusy(false);
     }
