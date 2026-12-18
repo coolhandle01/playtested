@@ -7,10 +7,16 @@ const migration = readFileSync(
   "utf8",
 );
 
-assert.match(account, /setIsFeaturedStreamer\(Array\.isArray\(profile\?\.roles\).*featured_streamer/);
-assert.match(account, /isFeaturedStreamer && \(/);
+assert.match(account, /supabase\.rpc\("get_my_featured_streamer_progress"\)/);
+assert.match(account, /streamerData && streamerData\.is_preview !== true/);
 assert.match(account, /<span className="block text-base font-semibold text-white">Streamer<\/span>/);
-assert.match(account, /href="\/featured-streamers"/);
+assert.match(account, /checked=\{isFeaturedStreamer\} disabled readOnly/);
+assert.match(account, /isFeaturedStreamer && streamerProgress &&/);
+assert.match(account, /For approved Featured Streamers\. This role is assigned by Playtested\./);
+assert.match(account, /streamerProgress\.xp/);
+assert.match(account, /streamerProgress\.level/);
+assert.match(account, /streamerProgress\.nextLevelXp - streamerProgress\.xp/);
+assert.match(account, /<span className="block text-base font-semibold text-white">Streamer<\/span>/);
 
 const selectableRolesBlock = account.match(/const availableRoles = \[([\s\S]*?)\] as const;/)?.[1] ?? "";
 assert.ok(!selectableRolesBlock.includes("featured_streamer"), "Featured Streamer must remain admin-managed, not self-selectable.");
