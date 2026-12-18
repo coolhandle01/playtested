@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 
 const migration = fs.readFileSync(
-  "supabase/migrations/20261218011500_developer_reciprocity_public_rollout.sql",
+  "supabase/migrations/20261218002713_developer_reciprocity_public_rollout.sql",
   "utf8",
 );
 
