@@ -2309,62 +2309,82 @@ function PlaytestManager({
     return () => { active = false; };
   }, [unlockReturnSessionId, gameLinkId]);
 
-  const reciprocityPanel = reciprocityStatus?.enabled &&
+  const reciprocityPanel = reciprocityStatus?.enabled && !studioId &&
     (reciprocityStatus.available_unlock_count === 0 || hasAdminRole) ? (
-    <div className="mx-auto w-full max-w-2xl rounded-xl border border-violet-400/45 bg-violet-500/[0.09] p-4 shadow-[0_0_0_1px_rgba(167,139,253,0.12)]">
-      <div className="flex items-center gap-2">
-        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-violet-300 shadow-[0_0_10px_rgba(196,181,253,0.8)]" />
-        <p className="text-sm font-semibold text-violet-100">Community reciprocity</p>
+    <section
+      aria-labelledby="community-reciprocity-title"
+      className="mx-auto w-full min-w-0 max-w-2xl rounded-xl border border-[#77f29b]/25 bg-[#0d1410] p-3 shadow-sm sm:p-4"
+    >
+      <div className="flex min-w-0 items-start gap-2.5">
+        <span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#77f29b]" />
+        <div className="min-w-0 flex-1">
+          <h3 id="community-reciprocity-title" className="text-sm font-semibold text-[#b9f9ca]">
+            Community reciprocity
+          </h3>
+          <p className="mt-2 break-words text-sm leading-6 text-zinc-100">
+            {reciprocityStatus.free_campaign_remaining
+              ? "Your first campaign after activation is free."
+              : "Your next campaign needs one fresh qualifying action."}
+          </p>
+          <p className="mt-1.5 break-words text-sm leading-6 text-zinc-300">
+            {reciprocityStatus.free_campaign_remaining
+              ? "After your free campaign, unlock each new campaign by tipping a tester or completing another developer's playtest with approved feedback."
+              : "Unlock your next campaign by tipping a tester or completing another developer's playtest with approved feedback."}
+          </p>
+        </div>
       </div>
-      <p className="mt-2 text-sm leading-6 text-zinc-100">
-        {reciprocityStatus.free_campaign_remaining
-          ? "Your first campaign after activation is free."
-          : "Your next campaign needs one fresh qualifying action."}
-      </p>
-      <p className="mt-2 text-sm leading-6 text-zinc-300">
-        {reciprocityStatus.free_campaign_remaining
-          ? "After your free campaign, unlock each new campaign by tipping a tester or completing another developer's playtest with approved feedback."
-          : "Unlock your next campaign by tipping a tester or completing another developer's playtest with approved feedback."}
-      </p>
-      <div className="mt-4 flex flex-wrap items-start gap-2">
-        <a href={(() => { const feedbackCampaignId = existingPlaytest?.id ?? playtests[0]?.id; return feedbackCampaignId ? `/my-submissions?campaign=${encodeURIComponent(feedbackCampaignId)}&responses=individual` : "/my-submissions"; })()} className="inline-flex min-h-11 w-fit max-w-full flex-none self-start items-center justify-center rounded-lg border border-violet-300/35 bg-violet-300/10 px-3 py-2 text-center text-sm font-semibold text-violet-100 transition hover:bg-violet-300/15">
+
+      <div className="mt-4 grid min-w-0 grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+        <a
+          href={(() => { const feedbackCampaignId = existingPlaytest?.id ?? playtests[0]?.id; return feedbackCampaignId ? `/my-submissions?campaign=${encodeURIComponent(feedbackCampaignId)}&responses=individual` : "/my-submissions"; })()}
+          className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-[#77f29b]/30 bg-[#77f29b]/[0.07] px-3 py-2 text-center text-sm font-semibold leading-5 text-[#b9f9ca] transition hover:bg-[#77f29b]/[0.12] sm:w-auto"
+        >
           View individual feedback and tip a tester
         </a>
         {testerRoleLoading ? (
-          <span className="inline-flex min-h-11 items-center rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-zinc-500">Checking tester access…</span>
+          <span className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-center text-sm text-zinc-500 sm:w-auto">
+            Checking tester access…
+          </span>
         ) : hasTesterRole ? (
-          <a href="/tester" className="inline-flex min-h-11 w-fit max-w-full flex-none self-start items-center justify-center rounded-lg border border-violet-300/35 bg-violet-300/10 px-3 py-2 text-center text-sm font-semibold text-violet-100 transition hover:bg-violet-300/15">
+          <a
+            href="/tester"
+            className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-[#77f29b]/30 bg-[#77f29b]/[0.07] px-3 py-2 text-center text-sm font-semibold leading-5 text-[#b9f9ca] transition hover:bg-[#77f29b]/[0.12] sm:w-auto"
+          >
             Open Tester Hub
           </a>
         ) : (
-          <a href="/account#roles" className="inline-flex min-h-11 w-fit max-w-full flex-none self-start items-center justify-center rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-center text-sm font-semibold text-zinc-100 transition hover:border-violet-300/40 hover:bg-white/[0.05]">
+          <a
+            href="/account#roles"
+            className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-white/15 bg-white/[0.03] px-3 py-2 text-center text-sm font-semibold leading-5 text-zinc-100 transition hover:border-[#77f29b]/35 hover:bg-white/[0.06] sm:w-auto"
+          >
             Become a tester or manage roles
           </a>
         )}
       </div>
-      {!testerRoleLoading && !hasTesterRole && <p className="mt-2 text-xs leading-5 text-zinc-400">
-        To test another game, add the Tester role to your existing account. Your Developer role and games will remain unchanged.
-      </p>}
+
+      {!testerRoleLoading && !hasTesterRole && (
+        <p className="mt-2 break-words text-xs leading-5 text-zinc-400">
+          To test another game, add the Tester role to your existing account. Your Developer role and games will remain unchanged.
+        </p>
+      )}
+
       {reciprocityStatus.free_campaign_remaining ? (
-        <p className="mt-3 max-w-xl text-xs leading-5 text-emerald-200">
+        <p className="mt-3 break-words text-xs leading-5 text-emerald-200">
           Your first campaign after activation is free. No payment is needed for this launch.
         </p>
       ) : reciprocityStatus.available_unlock_count > 0 ? (
-        <p className="mt-3 max-w-xl text-xs leading-5 text-emerald-200">
+        <p className="mt-3 break-words text-xs leading-5 text-emerald-200">
           One campaign unlock is available on this account.
         </p>
       ) : reciprocityLoading || eligibilityLoading ? (
-        <p className="mt-3 max-w-xl text-xs leading-5 text-zinc-400">Checking whether this game can use a one-time campaign unlock…</p>
+        <p className="mt-3 break-words text-xs leading-5 text-zinc-400">
+          Checking whether this game can use a one-time campaign unlock…
+        </p>
       ) : showOneTimeCampaignCheckout ? (
-        <div className="mt-3 max-w-xl rounded-lg border border-violet-300/25 bg-black/20 p-3">
-          {adminTestCheckoutAllowed && (
-            <p className="mb-3 rounded-md border border-emerald-300/25 bg-emerald-300/[0.06] px-3 py-2 text-xs leading-5 text-emerald-100">
-              Admin sandbox only. This opens Stripe test mode and cannot charge a real card. It does not bypass listing admission or make this game publishable.
-            </p>
-          )}
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <div className="mt-4 w-full min-w-0 max-w-full rounded-lg border border-[#77f29b]/20 bg-black/20 p-3 sm:p-4">
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-violet-100">One-time campaign unlock</p>
+              <p className="text-sm font-semibold text-[#b9f9ca]">One-time campaign unlock</p>
               <label htmlFor={`unlock-card-country-${gameLinkId ?? "game"}`} className="mt-2 block text-xs font-medium text-zinc-300">
                 Where was your payment card issued?
               </label>
@@ -2378,7 +2398,7 @@ function PlaytestManager({
                   setUnlockPriceError("");
                   setUnlockCheckoutError("");
                 }}
-                className="mt-1 w-full max-w-xs rounded-lg border border-violet-300/25 bg-[#101512] px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-300/60"
+                className="mt-1 block w-full min-w-0 max-w-full rounded-lg border border-[#77f29b]/25 bg-[#101512] px-3 py-2.5 text-sm text-zinc-100 outline-none focus:border-[#77f29b]/60"
               >
                 <option value="">Select card-issuing country</option>
                 <option value="GB">United Kingdom (GBP)</option>
@@ -2386,14 +2406,14 @@ function PlaytestManager({
                 <option value="US">United States (USD)</option>
                 <option value="CA">Canada (CAD)</option>
               </select>
-              <p className="mt-1 max-w-md text-xs leading-5 text-zinc-400">
+              <p className="mt-1.5 break-words text-xs leading-5 text-zinc-400">
                 Playtested covers Stripe processing costs.
               </p>
             </div>
-            <div className="flex flex-col items-start gap-2 sm:items-end">
-              <div className="text-left sm:text-right">
+            <div className="flex min-w-0 flex-col gap-2 sm:items-end">
+              <div className="min-w-0 sm:text-right">
                 <p className="text-xs text-zinc-400">Total to pay</p>
-                <p className="text-lg font-semibold tabular-nums text-white">
+                <p className="text-xl font-semibold tabular-nums text-white">
                   {unlockPriceLoading ? "Calculating…" : unlockPriceQuote?.formattedAmount ?? "—"}
                 </p>
               </div>
@@ -2401,28 +2421,28 @@ function PlaytestManager({
                 type="button"
                 disabled={unlockCheckoutLoading || unlockPriceLoading || !unlockPriceQuote || !gameLinkId || Boolean(studioId) || accountHasActivePlaytest}
                 onClick={() => void startReciprocityUnlockCheckout(adminTestCheckoutAllowed)}
-                className="inline-flex min-h-11 w-fit max-w-full flex-none self-start items-center justify-center whitespace-nowrap rounded-lg border border-violet-300/40 bg-violet-300/15 px-4 py-2 text-center text-sm font-semibold text-violet-100 transition hover:bg-violet-300/20 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-11 w-full min-w-0 items-center justify-center rounded-lg border border-[#77f29b]/35 bg-[#77f29b]/[0.09] px-4 py-2.5 text-center text-sm font-semibold leading-5 text-[#b9f9ca] transition hover:bg-[#77f29b]/[0.15] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {unlockCheckoutLoading
                   ? "Opening Stripe Checkout…"
-                  : adminTestCheckoutAllowed
-                    ? unlockPriceQuote ? `Open test checkout · ${unlockPriceQuote.formattedAmount}` : "Open test checkout"
-                    : unlockPriceQuote ? `Pay ${unlockPriceQuote.formattedAmount}` : "Pay campaign unlock"}
+                  : unlockPriceQuote
+                    ? `Pay ${unlockPriceQuote.formattedAmount}`
+                    : "Pay campaign unlock"}
               </button>
             </div>
           </div>
-          {unlockPriceError && <p role="alert" className="mt-2 text-xs text-amber-200">{unlockPriceError}</p>}
-          {accountHasActivePlaytest && <p className="mt-2 text-xs text-amber-200">Close your other active playtest before paying for or publishing another campaign.</p>}
-          {(!gameLinkId || studioId) && <p className="mt-2 text-xs text-amber-200">Paid campaign unlocks are currently available for personal game workspaces only.</p>}
-          {unlockCheckoutError && <p role="alert" className="mt-2 text-xs text-amber-200">{unlockCheckoutError}</p>}
+          {unlockPriceError && <p role="alert" className="mt-2 break-words text-xs text-amber-200">{unlockPriceError}</p>}
+          {accountHasActivePlaytest && <p className="mt-2 break-words text-xs text-amber-200">Close your other active playtest before paying for or publishing another campaign.</p>}
+          {(!gameLinkId || studioId) && <p className="mt-2 break-words text-xs text-amber-200">Paid campaign unlocks are currently available for personal game workspaces only.</p>}
+          {unlockCheckoutError && <p role="alert" className="mt-2 break-words text-xs text-amber-200">{unlockCheckoutError}</p>}
         </div>
       ) : (
-        <p className="mt-3 max-w-xl text-xs leading-5 text-amber-200">
+        <p className="mt-3 break-words text-xs leading-5 text-amber-200">
           {eligibility?.tester_hub_reason || "This game must be eligible for Tester Hub before a paid campaign unlock can be purchased."}
         </p>
       )}
-      {reciprocityError && <p className="mt-2 text-xs text-amber-200">Status refresh issue: {reciprocityError}</p>}
-    </div>
+      {reciprocityError && <p className="mt-2 break-words text-xs text-amber-200">Status refresh issue: {reciprocityError}</p>}
+    </section>
   ) : reciprocityLoading ? (
     <p className="text-xs text-zinc-500">Checking community reciprocity…</p>
   ) : null;
