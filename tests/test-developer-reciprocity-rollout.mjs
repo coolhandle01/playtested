@@ -6,6 +6,14 @@ const migration = fs.readFileSync(
   "supabase/migrations/20261218002713_developer_reciprocity_public_rollout.sql",
   "utf8",
 );
+const repairMigration = fs.readFileSync(
+  "supabase/migrations/20261218130000_fix_reciprocity_studio_publish_guard.sql",
+  "utf8",
+);
+const checkoutRoute = fs.readFileSync(
+  "app/api/developer-reciprocity/checkout/route.ts",
+  "utf8",
+);
 
 const ids = {
   admin: "71000000-0000-4000-8000-000000000001",
@@ -40,8 +48,7 @@ try {
     create table public.community_playtests (
       id uuid primary key,
       developer_id uuid,
-      published_at timestamptz,
-      studio_link_id uuid
+      published_at timestamptz
     );
 
     create function private.enforce_developer_reciprocity_publish()
@@ -49,6 +56,9 @@ try {
     language plpgsql
     as $function$
 begin
+  -- Existing Studio campaigns are recognised through the canonical
+  -- playtested_studios.games -> game_developer_links relationship.
+  if new.studio_link_id is not null then return new; end if;
   if tg_op = 'INSERT' then
     if new.published_at is null then return new; end if;
   else
@@ -114,12 +124,21 @@ end;
   `);
 
   await db.exec(migration);
+  await db.exec(repairMigration);
 
   const publishGuard = (await db.query(
     "select pg_get_functiondef('private.enforce_developer_reciprocity_publish()'::regprocedure) as definition"
   )).rows[0].definition;
-  assert.ok(publishGuard.includes("new.studio_link_id is not null"),
-    "Studio launches remain governed by Studio allowances");
+  assert.ok(!publishGuard.includes("new.studio_link_id"),
+    "The publish guard must not reference a non-existent community_playtests column");
+  assert.ok(publishGuard.includes("playtested_studios.games"),
+    "Studio campaigns are identified through the canonical Studio game relationship");
+  assert.ok(!publishGuard.toLowerCase().includes("if new.studio_link_id is not null"),
+    "The corrective migration removes the invalid column reference");
+  assert.ok(!checkoutRoute.includes('.select("studio_link_id'),
+    "Checkout must not select a non-existent studio_link_id column");
+  assert.ok(checkoutRoute.includes('.select("imported_game_id, approved_game_id, submission_id, status")'),
+    "Checkout compares active campaigns using real canonical game identity columns");
   const eligibilityGuard = (await db.query(
     "select pg_get_functiondef('public.get_playtest_eligibility(uuid,uuid,uuid)'::regprocedure) as definition"
   )).rows[0].definition;

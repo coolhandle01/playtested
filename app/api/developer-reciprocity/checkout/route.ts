@@ -115,7 +115,7 @@ export async function POST(request: Request) {
       }
       const { data: activeCampaigns, error: activeCampaignsError } = await admin
         .from("community_playtests")
-        .select("studio_link_id, imported_game_id, approved_game_id, submission_id, status")
+        .select("imported_game_id, approved_game_id, submission_id, status")
         .eq("developer_id", user.id)
         .in("status", ["open", "paused"]);
       if (activeCampaignsError) {
@@ -123,12 +123,9 @@ export async function POST(request: Request) {
       }
       const hasOtherActiveCampaign = (activeCampaigns ?? []).some((campaign) =>
         (linkedGames ?? []).some((game) =>
-          (campaign.studio_link_id && campaign.studio_link_id === game.id) ||
-          (!campaign.studio_link_id && (
-            (!!game.imported_game_id && campaign.imported_game_id === game.imported_game_id) ||
-            (!!game.approved_game_id && campaign.approved_game_id === game.approved_game_id) ||
-            (!!game.submission_id && campaign.submission_id === game.submission_id)
-          ))
+          (!!game.imported_game_id && campaign.imported_game_id === game.imported_game_id) ||
+          (!!game.approved_game_id && campaign.approved_game_id === game.approved_game_id) ||
+          (!!game.submission_id && campaign.submission_id === game.submission_id)
         )
       );
       if (hasOtherActiveCampaign) {

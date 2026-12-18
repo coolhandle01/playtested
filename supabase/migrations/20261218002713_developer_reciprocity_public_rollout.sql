@@ -79,24 +79,15 @@ where (
 on conflict (user_id) do update
   set enabled = true;
 
--- Keep Studio launch allowances independent from personal reciprocity.
--- Studio campaigns continue to be governed by their shared workspace policy.
+-- Leave the existing publish trigger untouched. Studio campaign allowances
+-- are already enforced by its canonical Studio game relationship. The
+-- corrective migration below removes only the invalid legacy column reference.
+
 do $migration$
 declare
   definition text;
   revised text;
 begin
-  definition := pg_get_functiondef('private.enforce_developer_reciprocity_publish()'::regprocedure);
-  revised := replace(
-    definition,
-    'if tg_op = ''INSERT'' then',
-    'if new.studio_link_id is not null then return new; end if; if tg_op = ''INSERT'' then'
-  );
-  if revised = definition then
-    raise exception 'Could not preserve Studio campaign allowance in the reciprocity publish trigger.';
-  end if;
-  execute revised;
-
   -- Eligibility must expose the already-free first personal launch even when
   -- the account had exhausted its ordinary Free rolling allowance before
   -- activation. Do not bypass listing admission, active-playtest checks,
