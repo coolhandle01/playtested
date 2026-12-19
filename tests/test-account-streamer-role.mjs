@@ -24,7 +24,7 @@ assert.equal(new Set(imagePaths).size, imagePaths.length, "Every account role mu
 const streamerImagePath = imagePaths.find((image) => image.includes("streamer-role.svg"));
 assert.ok(streamerImagePath, "Streamer must have its own dedicated artwork.");
 assert.ok(
-  existsSync(new URL(`..${streamerImagePath}`, import.meta.url)),
+  existsSync(new URL(`../public${streamerImagePath}`, import.meta.url)),
   "The dedicated Streamer role artwork must exist.",
 );
 
