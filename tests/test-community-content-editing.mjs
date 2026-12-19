@@ -14,7 +14,7 @@ const feed = fs.readFileSync(feedPath, "utf8");
 const discussion = fs.readFileSync(discussionPath, "utf8");
 const workflow = fs.readFileSync(workflowPath, "utf8");
 
-assert.match(account, /id: "streamer", title: "Streamer", description: "Share streams"/);
+assert.match(account, /id: "streamer", title: "Streamer", description: "Share your streams with the Playtested community\."/);
 assert.match(feed, /post\.canEdit && editingPostId !== post\.id/);
 assert.match(feed, /rpc\("edit_community_post"/);
 assert.match(discussion, /post\.canEdit/);
