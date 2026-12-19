@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const account = readFileSync(new URL("../app/account/page.tsx", import.meta.url), "utf8");
 const migration = readFileSync(
@@ -18,6 +18,16 @@ assert.match(account, /isFeatured && !savedRoles\.includes\("streamer"\)/);
 
 const selectableRolesBlock = account.match(/const availableRoles = \[([\s\S]*?)\] as const;/)?.[1] ?? "";
 assert.ok(!selectableRolesBlock.includes("featured_streamer"), "Featured Streamer approval must remain admin-managed.");
+
+const imagePaths = [...selectableRolesBlock.matchAll(/image:\\s*"([^"]+)"/g)].map((match) => match[1]);
+assert.equal(new Set(imagePaths).size, imagePaths.length, "Every account role must use unique artwork.");
+const streamerImagePath = imagePaths.find((image) => image.includes("streamer-role.svg"));
+assert.ok(streamerImagePath, "Streamer must have its own dedicated artwork.");
+assert.ok(
+  existsSync(new URL(`..${streamerImagePath}`, import.meta.url)),
+  "The dedicated Streamer role artwork must exist.",
+);
+
 
 assert.match(migration, /role_name not in \('player', 'tester', 'developer', 'streamer'\)/);
 assert.doesNotMatch(migration, /role_name not in \([^)]*featured_streamer/);
