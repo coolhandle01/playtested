@@ -21,7 +21,7 @@ assert.ok(!selectableRolesBlock.includes("featured_streamer"), "Featured Streame
 
 const imagePaths = [...selectableRolesBlock.matchAll(/image:\s*"([^"]+)"/g)].map((match) => match[1]);
 assert.equal(new Set(imagePaths).size, imagePaths.length, "Every account role must use unique artwork.");
-const streamerImagePath = imagePaths.find((image) => image.includes("streamer-role.svg"));
+const streamerImagePath = imagePaths.find((image) => image.includes("streamer-role.webp"));
 assert.ok(streamerImagePath, "Streamer must have its own dedicated artwork.");
 assert.ok(
   existsSync(new URL(`../public${streamerImagePath}`, import.meta.url)),
