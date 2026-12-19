@@ -57,6 +57,7 @@ jobs:
           node tests/test-game-screenshots.mjs
           node tests/test-proxy-origin.mjs
           node tests/test-submission-corrections.mjs --listings
+          node tests/test-submission-review-visibility.mjs
           node tests/test-developer-workspace.mjs --server-only
           node tests/test-merge26-pc.mjs
           node tests/test-merge26-48-hours.mjs

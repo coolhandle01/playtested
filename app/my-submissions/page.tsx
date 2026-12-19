@@ -44,12 +44,25 @@ type PlaytestAccessType =
   | "other";
 
 type SubmissionRow = {
-  review_reason: string | null;
   id: string;
   title: string;
+  developer_name: string;
   genre: string;
+  description: string;
+  game_link: string;
+  steam_url: string | null;
+  image_url: string | null;
+  ai_type: string;
+  ai_areas: string[];
+  ai_explanation: string;
+  evidence_link: string;
+  release_status: string | null;
+  release_date: string | null;
+  platform: string | null;
+  price: string;
   status: string;
   submitted_at: string;
+  review_reason: string | null;
   updated_at?: string | null;
 };
 
@@ -593,7 +606,7 @@ async function DeveloperDashboard({ searchParams }: { searchParams?: Promise<MyG
   ] = await Promise.all([
     supabase
       .from("game_submissions")
-      .select("id, title, genre, status, submitted_at, review_reason")
+      .select("id, title, developer_name, genre, description, game_link, steam_url, image_url, ai_type, ai_areas, ai_explanation, evidence_link, release_status, release_date, platform, price, status, submitted_at, review_reason")
       .eq("developer_id", user.id)
       .order("submitted_at", { ascending: false }),
 

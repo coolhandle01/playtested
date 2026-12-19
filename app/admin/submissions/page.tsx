@@ -22,6 +22,7 @@ import SteamImporter from "./SteamImporter";
 import SubmissionContact from "../../components/SubmissionContact";
 import AdminTesterTippingControl from "@/app/components/AdminTesterTippingControl";
 import ImportedSteamCatalogue from "./ImportedSteamCatalogue";
+import { screenshotUrl, type GameScreenshot } from "@/lib/game-screenshots";
 
 type SubmissionStatus =
   | "Pending Review"
@@ -276,6 +277,77 @@ function CollapsibleSection({
 
       <div className="border-t border-zinc-800 p-5">{children}</div>
     </details>
+  );
+}
+
+type ReviewScreenshot = GameScreenshot;
+
+function SubmissionScreenshotReview({ submissionId }: { submissionId: string }) {
+  const [screenshots, setScreenshots] = useState<ReviewScreenshot[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    setScreenshots([]);
+
+    async function loadScreenshots() {
+      const { data, error: queryError } = await createClient()
+        .from("game_screenshots")
+        .select("slot, revision")
+        .eq("submission_id", submissionId)
+        .order("slot", { ascending: true });
+
+      if (!active) return;
+      if (queryError) {
+        setError("Gameplay screenshots could not be loaded for this review.");
+        setLoading(false);
+        return;
+      }
+
+      setScreenshots((data ?? []) as ReviewScreenshot[]);
+      setLoading(false);
+    }
+
+    void loadScreenshots();
+    return () => { active = false; };
+  }, [submissionId]);
+
+  return (
+    <CollapsibleSection
+      title={`Gameplay screenshots${loading ? "" : ` (${screenshots.length})`}`}
+      description="Developer-uploaded gameplay screenshots. These are separate from the catalogue thumbnail."
+      defaultOpen
+    >
+      {loading ? (
+        <p className="text-sm text-zinc-400">Loading gameplay screenshots…</p>
+      ) : error ? (
+        <p role="alert" className="text-sm text-amber-200">{error}</p>
+      ) : screenshots.length === 0 ? (
+        <p className="text-sm text-zinc-400">No gameplay screenshots were attached to this submission.</p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {screenshots.map((screenshot) => (
+            <figure key={screenshot.slot} className="min-w-0 overflow-hidden rounded-xl border border-zinc-700 bg-[#090b0a] p-2">
+              <a href={screenshotUrl(submissionId, screenshot)} target="_blank" rel="noreferrer" className="block">
+                <img
+                  src={screenshotUrl(submissionId, screenshot, true)}
+                  alt={`Gameplay screenshot ${screenshot.slot}`}
+                  loading="lazy"
+                  className="aspect-video w-full rounded-lg object-contain"
+                />
+              </a>
+              <figcaption className="mt-2 flex items-center justify-between gap-2 px-1 text-xs text-zinc-400">
+                <span>Screenshot {screenshot.slot}</span>
+                <a href={screenshotUrl(submissionId, screenshot)} target="_blank" rel="noreferrer" className="text-emerald-300 underline">Open full size</a>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+    </CollapsibleSection>
   );
 }
 
@@ -2073,6 +2145,7 @@ export default function AdminSubmissionsPage() {
                       <SubmissionContact key={selectedSubmission.id} id={selectedSubmission.id} admin /><ListingControls key={`controls-${selectedSubmission.id}`} id={selectedSubmission.id} title={selectedSubmission.title} approved={selectedSubmission.status==="Approved"} admin/>
                       <GamePcRequirements key={`pc-${selectedSubmission.id}`} id={selectedSubmission.id} showEmpty/>
                       <GameplayEditor key={`footage-${selectedSubmission.id}`} id={selectedSubmission.id} catalogueThumbnail={selectedSubmission.imageUrl} admin />
+                      <SubmissionScreenshotReview key={`screenshots-${selectedSubmission.id}`} submissionId={selectedSubmission.id} />
                       {selectedSubmission.completenessMessage && <aside className="rounded-lg border border-amber-300/30 p-4 text-sm text-amber-100"><h3 className="font-semibold">Automatic developer completeness check</h3><p className="mt-2 whitespace-pre-wrap">{selectedSubmission.completenessMessage}</p></aside>}
 
 
@@ -2168,6 +2241,17 @@ export default function AdminSubmissionsPage() {
                                       Not supplied
                                     </p>
                                   )}
+                                </div>
+
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                  <div>
+                                    <p className={labelClass}>Release status</p>
+                                    <p className="text-sm text-zinc-200">{selectedSubmission.releaseStatus || "Not supplied"}</p>
+                                  </div>
+                                  <div>
+                                    <p className={labelClass}>Release date</p>
+                                    <p className="text-sm text-zinc-200">{selectedSubmission.releaseDate || "Not supplied"}</p>
+                                  </div>
                                 </div>
 
                                 <div>
